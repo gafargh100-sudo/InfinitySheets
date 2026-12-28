@@ -10,9 +10,12 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Checkout SHA-256 Git repository
+        run: |
+          git init --object-format=sha256
+          git remote add origin https://github.com/gafargh100-sudo/InfinitySheets.git
+          git fetch --depth=1 origin main
+          git checkout -B main FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 22
