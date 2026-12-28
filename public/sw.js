@@ -1,5 +1,9 @@
-const CACHE_NAME = "infinity-sheets-v1";
-const APP_SHELL = ["/", "/manifest.webmanifest"];
+const CACHE_NAME = "infinity-sheets-v2";
+const APP_SHELL = [
+  self.registration.scope,
+  new URL("manifest.webmanifest", self.registration.scope).toString(),
+  new URL("icon.svg", self.registration.scope).toString()
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
