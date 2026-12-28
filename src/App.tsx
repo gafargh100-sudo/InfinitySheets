@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import * as XLSX from "xlsx";
 import { cellAddress, evaluateCell, type CellMap } from "./formula";
 
@@ -126,7 +127,7 @@ export default function App() {
     setSelected("A1");
   };
 
-  const handleCellKey = (event: React.KeyboardEvent<HTMLDivElement>, address: string) => {
+  const handleCellKey = (event: KeyboardEvent<HTMLDivElement>, address: string) => {
     if (event.key === "Enter" || event.key === "F2") { event.preventDefault(); beginEdit(address); }
     else if (event.key === "ArrowDown") { event.preventDefault(); setSelected(address); moveSelection(1, 0); }
     else if (event.key === "ArrowUp") { event.preventDefault(); setSelected(address); moveSelection(-1, 0); }
