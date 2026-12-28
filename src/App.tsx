@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import * as XLSX from "xlsx";
 import { cellAddress, evaluateCell, type CellMap } from "./formula";
 
 type Sheet = { id: string; name: string; cells: CellMap };
@@ -103,7 +102,8 @@ export default function App() {
     setSelected("A1");
   };
 
-  const exportXlsx = () => {
+  const exportXlsx = async () => {
+    const XLSX = await import("xlsx");
     const book = XLSX.utils.book_new();
     workbook.sheets.forEach((sheet) => {
       const rows: Array<Array<string | { f: string }>> = [];
@@ -120,6 +120,7 @@ export default function App() {
 
   const importXlsx = async (file?: File) => {
     if (!file) return;
+    const XLSX = await import("xlsx");
     const data = await file.arrayBuffer();
     const book = XLSX.read(data, { type: "array" });
     const importedSheets: Sheet[] = book.SheetNames.map((sheetName) => {
