@@ -102,12 +102,14 @@ export default function App() {
   };
 
   const exportXlsx = () => {
-    const rows: string[][] = [];
-    for (let r = 0; r < ROWS; r++) {
-      rows.push(Array.from({ length: COLUMNS }, (_, c) => cells[cellAddress(r, c)] ?? ""));
-    }
     const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), activeSheet.name);
+    workbook.sheets.forEach((sheet) => {
+      const rows: string[][] = [];
+      for (let r = 0; r < ROWS; r++) {
+        rows.push(Array.from({ length: COLUMNS }, (_, c) => sheet.cells[cellAddress(r, c)] ?? ""));
+      }
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), sheet.name.slice(0, 31));
+    });
     XLSX.writeFile(book, "infinity-sheets.xlsx");
   };
 
@@ -115,15 +117,16 @@ export default function App() {
     if (!file) return;
     const data = await file.arrayBuffer();
     const book = XLSX.read(data, { type: "array" });
-    const sheetName = book.SheetNames[0];
-    if (!sheetName) return;
-    const rows = XLSX.utils.sheet_to_json<(string | number | boolean)[]>(book.Sheets[sheetName], { header: 1, raw: false });
-    const imported: CellMap = {};
-    rows.forEach((row, r) => row.forEach((value, c) => {
-      if (r < 500 && c < 100 && value !== "") imported[cellAddress(r, c)] = String(value);
-    }));
-    const sheet = { ...newSheet(sheetName.slice(0, 31)), cells: imported };
-    setWorkbook((current) => ({ sheets: [...current.sheets, sheet], activeSheetId: sheet.id }));
+    const importedSheets: Sheet[] = book.SheetNames.map((sheetName) => {
+      const rows = XLSX.utils.sheet_to_json<(string | number | boolean)[]>(book.Sheets[sheetName], { header: 1, raw: false });
+      const imported: CellMap = {};
+      rows.forEach((row, r) => row.forEach((value, c) => {
+        if (r < 500 && c < 100 && value !== "") imported[cellAddress(r, c)] = String(value);
+      }));
+      return { ...newSheet(sheetName.slice(0, 31)), cells: imported };
+    });
+    if (!importedSheets.length) return;
+    setWorkbook((current) => ({ sheets: [...current.sheets, ...importedSheets], activeSheetId: importedSheets[0].id }));
     setSelected("A1");
   };
 
