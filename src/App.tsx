@@ -104,9 +104,12 @@ export default function App() {
   const exportXlsx = () => {
     const book = XLSX.utils.book_new();
     workbook.sheets.forEach((sheet) => {
-      const rows: string[][] = [];
+      const rows: Array<Array<string | { f: string }>> = [];
       for (let r = 0; r < ROWS; r++) {
-        rows.push(Array.from({ length: COLUMNS }, (_, c) => sheet.cells[cellAddress(r, c)] ?? ""));
+        rows.push(Array.from({ length: COLUMNS }, (_, c) => {
+          const raw = sheet.cells[cellAddress(r, c)] ?? "";
+          return raw.startsWith("=") ? { f: raw.slice(1) } : raw;
+        }));
       }
       XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), sheet.name.slice(0, 31));
     });
@@ -118,11 +121,20 @@ export default function App() {
     const data = await file.arrayBuffer();
     const book = XLSX.read(data, { type: "array" });
     const importedSheets: Sheet[] = book.SheetNames.map((sheetName) => {
-      const rows = XLSX.utils.sheet_to_json<(string | number | boolean)[]>(book.Sheets[sheetName], { header: 1, raw: false });
+      const worksheet = book.Sheets[sheetName];
       const imported: CellMap = {};
-      rows.forEach((row, r) => row.forEach((value, c) => {
-        if (r < 500 && c < 100 && value !== "") imported[cellAddress(r, c)] = String(value);
-      }));
+      if (worksheet?.["!ref"]) {
+        const range = XLSX.utils.decode_range(worksheet["!ref"]);
+        for (let r = range.s.r; r <= Math.min(range.e.r, 499); r++) {
+          for (let c = range.s.c; c <= Math.min(range.e.c, 99); c++) {
+            const address = XLSX.utils.encode_cell({ r, c });
+            const cell = worksheet[address];
+            if (!cell) continue;
+            if (cell.f) imported[address] = "=" + cell.f;
+            else if (cell.v !== undefined && cell.v !== null) imported[address] = String(cell.w ?? cell.v);
+          }
+        }
+      }
       return { ...newSheet(sheetName.slice(0, 31)), cells: imported };
     });
     if (!importedSheets.length) return;
