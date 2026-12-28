@@ -1,0 +1,10 @@
+{
+  "name": "INFINITY SHEETS",
+  "short_name": "Infinity Sheets",
+  "description": "Cross-platform offline-first spreadsheet",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101827",
+  "theme_color": "#101827",
+  "icons": []
+}
