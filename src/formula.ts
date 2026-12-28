@@ -1,0 +1,184 @@
+export type CellMap = Record<string, string>;
+
+const CELL_RE = /^([A-Z]+)([1-9][0-9]*)$/;
+
+function columnNumber(label: string): number {
+  let value = 0;
+  for (const char of label) value = value * 26 + char.charCodeAt(0) - 64;
+  return value;
+}
+
+function columnLabel(value: number): string {
+  let result = "";
+  while (value > 0) {
+    value--;
+    result = String.fromCharCode(65 + (value % 26)) + result;
+    value = Math.floor(value / 26);
+  }
+  return result;
+}
+
+function expandRange(start: string, end: string): string[] {
+  const a = CELL_RE.exec(start);
+  const b = CELL_RE.exec(end);
+  if (!a || !b) throw new Error("#REF!");
+  const c1 = columnNumber(a[1]);
+  const c2 = columnNumber(b[1]);
+  const r1 = Number(a[2]);
+  const r2 = Number(b[2]);
+  if (Math.abs(c2 - c1) > 200 || Math.abs(r2 - r1) > 200) throw new Error("#REF!");
+  const cells: string[] = [];
+  for (let row = Math.min(r1, r2); row <= Math.max(r1, r2); row++) {
+    for (let col = Math.min(c1, c2); col <= Math.max(c1, c2); col++) {
+      cells.push(columnLabel(col) + row);
+    }
+  }
+  return cells;
+}
+
+type Token = { type: "number" | "cell" | "name" | "operator"; value: string };
+
+function tokenize(source: string): Token[] {
+  const tokens: Token[] = [];
+  const pattern = /\s*(?:(\d+(?:\.\d*)?|\.\d+)|([A-Za-z]+[1-9][0-9]*)|([A-Za-z]+)|([()+\-*/, :]))/gy;
+  let position = 0;
+  while (position < source.length) {
+    pattern.lastIndex = position;
+    const match = pattern.exec(source);
+    if (!match) throw new Error("#VALUE!");
+    position = pattern.lastIndex;
+    if (match[1]) tokens.push({ type: "number", value: match[1] });
+    else if (match[2]) tokens.push({ type: "cell", value: match[2].toUpperCase() });
+    else if (match[3]) tokens.push({ type: "name", value: match[3].toUpperCase() });
+    else if (match[4]) {
+      const value = match[4].trim();
+      if (value) tokens.push({ type: "operator", value });
+    }
+  }
+  return tokens;
+}
+
+class FormulaParser {
+  private index = 0;
+  constructor(
+    private readonly tokens: Token[],
+    private readonly readCell: (address: string) => number
+  ) {}
+
+  parse(): number {
+    const value = this.expression();
+    if (this.index !== this.tokens.length || !Number.isFinite(value)) throw new Error("#VALUE!");
+    return value;
+  }
+
+  private peek(value?: string): Token | undefined {
+    const token = this.tokens[this.index];
+    return value === undefined || token?.value === value ? token : undefined;
+  }
+
+  private take(): Token {
+    const token = this.tokens[this.index++];
+    if (!token) throw new Error("#VALUE!");
+    return token;
+  }
+
+  private expression(): number {
+    let value = this.term();
+    while (this.peek("+") || this.peek("-")) {
+      const operator = this.take().value;
+      const right = this.term();
+      value = operator === "+" ? value + right : value - right;
+    }
+    return value;
+  }
+
+  private term(): number {
+    let value = this.factor();
+    while (this.peek("*") || this.peek("/")) {
+      const operator = this.take().value;
+      const right = this.factor();
+      if (operator === "/" && right === 0) throw new Error("#DIV/0!");
+      value = operator === "*" ? value * right : value / right;
+    }
+    return value;
+  }
+
+  private factor(): number {
+    if (this.peek("+")) { this.take(); return this.factor(); }
+    if (this.peek("-")) { this.take(); return -this.factor(); }
+    if (this.peek("(")) {
+      this.take();
+      const value = this.expression();
+      if (!this.peek(")")) throw new Error("#VALUE!");
+      this.take();
+      return value;
+    }
+    const token = this.take();
+    if (token.type === "number") return Number(token.value);
+    if (token.type === "cell") return this.readCell(token.value);
+    if (token.type === "name") return this.functionCall(token.value);
+    throw new Error("#VALUE!");
+  }
+
+  private functionCall(name: string): number {
+    if (!this.peek("(")) throw new Error("#NAME?");
+    this.take();
+    const values: number[] = [];
+    if (!this.peek(")")) {
+      while (true) {
+        if (this.peek()?.type === "cell" && this.tokens[this.index + 1]?.value === ":") {
+          const start = this.take().value;
+          this.take();
+          const end = this.take();
+          if (end.type !== "cell") throw new Error("#REF!");
+          values.push(...expandRange(start, end.value).map(this.readCell));
+        } else {
+          values.push(this.expression());
+        }
+        if (!this.peek(",")) break;
+        this.take();
+      }
+    }
+    if (!this.peek(")")) throw new Error("#VALUE!");
+    this.take();
+    switch (name) {
+      case "SUM": return values.reduce((sum, value) => sum + value, 0);
+      case "AVERAGE": return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+      case "MIN": return values.length ? Math.min(...values) : 0;
+      case "MAX": return values.length ? Math.max(...values) : 0;
+      default: throw new Error("#NAME?");
+    }
+  }
+}
+
+export function evaluateCell(
+  address: string,
+  cells: CellMap,
+  stack: Set<string> = new Set()
+): string {
+  const key = address.toUpperCase();
+  const raw = cells[key] ?? "";
+  if (!raw.startsWith("=")) return raw;
+  if (stack.has(key)) return "#CIRCULAR!";
+  const nextStack = new Set(stack);
+  nextStack.add(key);
+  try {
+    const tokens = tokenize(raw.slice(1));
+    const parser = new FormulaParser(tokens, (reference) => {
+      const result = evaluateCell(reference, cells, nextStack);
+      if (result.startsWith("#")) throw new Error(result);
+      if (result.trim() === "") return 0;
+      const number = Number(result);
+      if (!Number.isFinite(number)) throw new Error("#VALUE!");
+      return number;
+    });
+    const value = parser.parse();
+    return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(10)));
+  } catch (error) {
+    return error instanceof Error ? error.message : "#ERROR!";
+  }
+}
+
+export function cellAddress(row: number, column: number): string {
+  return columnLabel(column + 1) + (row + 1);
+}
