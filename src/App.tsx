@@ -37,6 +37,7 @@ export default function App() {
   const [workbook, setWorkbook] = useState<Workbook>(loadWorkbook);
   const [selected, setSelected] = useState("A1");
   const [editing, setEditing] = useState(false);
+  const [formulaEditing, setFormulaEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [savedAt, setSavedAt] = useState("Saved locally");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,6 +76,7 @@ export default function App() {
 
   const beginEdit = (address = selected) => {
     setSelected(address);
+    setFormulaEditing(false);
     setDraft(cells[address] ?? "");
     setEditing(true);
   };
@@ -172,11 +174,14 @@ export default function App() {
       <section className="formula-toolbar">
         <div className="name-box">{selected}</div>
         <div className="fx-mark">fx</div>
-        <input aria-label="Formula bar" value={editing ? draft : (cells[selected] ?? "")}
-          onChange={(event) => { setDraft(event.target.value); setEditing(true); }}
-          onFocus={() => { if (!editing) setDraft(cells[selected] ?? ""); setEditing(true); }}
-          onKeyDown={(event) => { if (event.key === "Enter") commitEdit(); if (event.key === "Escape") setEditing(false); }} />
-        {editing && <button className="apply-button" onClick={commitEdit}>Apply</button>}
+        <input aria-label="Formula bar" value={formulaEditing ? draft : (cells[selected] ?? "")}
+          onChange={(event) => { setDraft(event.target.value); setFormulaEditing(true); }}
+          onFocus={() => { if (!formulaEditing) setDraft(cells[selected] ?? ""); setFormulaEditing(true); }}
+          onBlur={() => { if (formulaEditing) { updateCell(selected, draft); setFormulaEditing(false); } }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") { updateCell(selected, draft); setFormulaEditing(false); }
+            if (event.key === "Escape") setFormulaEditing(false);
+          }} />
       </section>
 
       <section className="sheet-panel" aria-label="Spreadsheet grid">
