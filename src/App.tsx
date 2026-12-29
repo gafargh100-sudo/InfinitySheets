@@ -103,8 +103,11 @@ export default function App() {
   const [notes, setNotes] = useState<Note[]>(loadNotes);
   const [notesQuery, setNotesQuery] = useState("");
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
-  const [office, setOffice] = useState<OfficeDocument>(loadOffice);\n  const [uploadedFonts, setUploadedFonts] = useState<string[]>([]);
-  const officeEditorRef = useRef<HTMLDivElement>(null);\n  const noteEditorRef = useRef<HTMLDivElement>(null);\n  const savedSelectionRef = useRef<Range | null>(null);
+  const [office, setOffice] = useState<OfficeDocument>(loadOffice);
+  const [uploadedFonts, setUploadedFonts] = useState<string[]>([]);
+  const officeEditorRef = useRef<HTMLDivElement>(null);
+  const noteEditorRef = useRef<HTMLDivElement>(null);
+  const savedSelectionRef = useRef<Range | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeSheet = workbook.sheets.find((sheet) => sheet.id === workbook.activeSheetId) ?? workbook.sheets[0];
   const cells = activeSheet.cells;
@@ -138,7 +141,8 @@ export default function App() {
       }
       setUploadedFonts(loaded);
     }).catch(() => { /* Font storage may be unavailable in private browsing. */ });
-  }, []);\n  useEffect(() => { if (view === "notes" && noteEditorRef.current) noteEditorRef.current.innerHTML = activeNote?.body ?? ""; }, [view, activeNoteId]);
+  }, []);
+  useEffect(() => { if (view === "notes" && noteEditorRef.current) noteEditorRef.current.innerHTML = activeNote?.body ?? ""; }, [view, activeNoteId]);
 
   const updateSelectedStyle = (patch: Partial<CellStyle>) => setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, styles: { ...(sheet.styles ?? {}), [selected]: { ...(sheet.styles?.[selected] ?? {}), ...patch } } } : sheet) }));
   const selectedStyle = activeSheet.styles?.[selected] ?? {};
@@ -419,7 +423,8 @@ export default function App() {
               {[...new Set(["Arial","Arial Black","Arial Narrow","Baskerville","Book Antiqua","Calibri","Cambria","Candara","Century Gothic","Comic Sans MS","Consolas","Courier New","DejaVu Sans","Franklin Gothic Medium","Futura","Garamond","Georgia","Helvetica","Impact","Inter","Liberation Sans","Lucida Console","Lucida Sans","Montserrat","Noto Sans","Noto Serif","Optima","Palatino Linotype","Roboto","Rockwell","Segoe UI","Tahoma","Times New Roman","Trebuchet MS","Verdana","system-ui","serif","sans-serif","monospace", ...uploadedFonts])].map((font) => <option key={font} value={font}>{font}</option>)}
             </select>
             <label className="color-control" title="Text color">Text <input type="color" aria-label="Text color" defaultValue="#243047" onChange={(event) => formatDocument("foreColor", event.target.value)} /></label><label className="color-control" title="Highlight color">Highlight <input type="color" aria-label="Highlight color" defaultValue="#fff2a8" onChange={(event) => formatDocument("hiliteColor", event.target.value)} /></label>
-            <label className="font-upload">Add font<input type="file" accept=".ttf,.otf,.woff,.woff2" onChange={(event) => { uploadFont(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>\n            <input className="custom-font-input" aria-label="Custom font family" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
+            <label className="font-upload">Add font<input type="file" accept=".ttf,.otf,.woff,.woff2" onChange={(event) => { uploadFont(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>
+            <input className="custom-font-input" aria-label="Custom font family" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
             <select className="font-picker size-picker" aria-label="Font size" defaultValue="" onChange={(event) => { if (event.target.value) applyFontSize(event.target.value); }}>
               <option value="" disabled>Size</option>{["8","9","10","11","12","14","16","18","20","22","24","28","32","36","48","60","72"].map((size) => <option key={size} value={size}>{size}px</option>)}
             </select>
@@ -449,7 +454,8 @@ export default function App() {
               <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("bold")}><strong>B</strong></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("italic")}><em>I</em></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("underline")}><u>U</u></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("strikeThrough")}><s>S</s></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("subscript")}>x₂</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("superscript")}>x²</button>
               <select className="font-picker" aria-label="Note font family" defaultValue="Arial" onChange={(event) => applyFontFamily(event.target.value)}>{[...new Set(["Arial","Arial Black","Arial Narrow","Baskerville","Book Antiqua","Calibri","Cambria","Candara","Century Gothic","Comic Sans MS","Consolas","Courier New","DejaVu Sans","Franklin Gothic Medium","Futura","Garamond","Georgia","Helvetica","Impact","Inter","Liberation Sans","Lucida Console","Lucida Sans","Montserrat","Noto Sans","Noto Serif","Optima","Palatino Linotype","Roboto","Rockwell","Segoe UI","Tahoma","Times New Roman","Trebuchet MS","Verdana","serif","sans-serif","monospace", ...uploadedFonts])].map((font) => <option key={font} value={font}>{font}</option>)}</select>
               <label className="color-control" title="Text color">Text <input type="color" aria-label="Note text color" defaultValue="#243047" onChange={(event) => formatDocument("foreColor", event.target.value)} /></label><label className="color-control" title="Highlight color">Highlight <input type="color" aria-label="Note highlight color" defaultValue="#fff2a8" onChange={(event) => formatDocument("hiliteColor", event.target.value)} /></label>
-              <label className="font-upload">Add font<input type="file" accept=".ttf,.otf,.woff,.woff2" onChange={(event) => { uploadFont(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>\n              <input className="custom-font-input" aria-label="Custom note font" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
+              <label className="font-upload">Add font<input type="file" accept=".ttf,.otf,.woff,.woff2" onChange={(event) => { uploadFont(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>
+              <input className="custom-font-input" aria-label="Custom note font" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
               <select className="font-picker size-picker" aria-label="Note font size" defaultValue="" onChange={(event) => { if (event.target.value) applyFontSize(event.target.value); }}><option value="" disabled>Size</option>{["8","9","10","11","12","14","16","18","20","22","24","28","32","36","48","60","72"].map((size) => <option key={size} value={size}>{size}px</option>)}</select>
               <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertUnorderedList")}>• List</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertOrderedList")}>1. List</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyLeft")}>Left</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyCenter")}>Center</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyRight")}>Right</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyFull")}>Justify</button>
             </div>
