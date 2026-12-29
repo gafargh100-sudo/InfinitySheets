@@ -101,6 +101,7 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const [savedAt, setSavedAt] = useState("Saved locally");
   const [notes, setNotes] = useState<Note[]>(loadNotes);
+  const [notesQuery, setNotesQuery] = useState("");
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [office, setOffice] = useState<OfficeDocument>(loadOffice);\n  const [uploadedFonts, setUploadedFonts] = useState<string[]>([]);
   const officeEditorRef = useRef<HTMLDivElement>(null);\n  const noteEditorRef = useRef<HTMLDivElement>(null);\n  const savedSelectionRef = useRef<Range | null>(null);
@@ -110,6 +111,7 @@ export default function App() {
   const rowCount = activeSheet.rowCount ?? DEFAULT_ROWS;
   const columnCount = activeSheet.columnCount ?? DEFAULT_COLUMNS;
   const activeNote = notes.find((note) => note.id === activeNoteId) ?? null;
+  const visibleNotes = useMemo(() => notes.filter((note) => (note.title + " " + note.body.replace(/<[^>]*>/g, " ")).toLowerCase().includes(notesQuery.toLowerCase().trim())).sort((a, b) => b.updatedAt - a.updatedAt), [notes, notesQuery]);
   const displayed = useMemo(() => {
     const result: Record<string, string> = {};
     for (const address of Object.keys(cells)) result[address] = evaluateCell(address, cells);
@@ -442,7 +444,7 @@ export default function App() {
       </section>}
 
       {view === "notes" && <section className="product-workspace"><div className="workspace-heading"><div><span className="eyebrow">NOTES</span><h1>Your notes</h1><p>Capture ideas and keep quick notes in one place.</p></div><button className="toolbar-button primary-button" onClick={createNote}>+ New note</button></div>
-        <div className="notes-layout"><aside className="notes-list">{notes.length === 0 ? <p className="empty-notes">No notes yet. Create your first note.</p> : notes.map((note) => <button key={note.id} className={note.id === activeNoteId ? "note-item note-active" : "note-item"} onClick={() => setActiveNoteId(note.id)}><strong>{note.title || "Untitled note"}</strong><span>{note.body.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").slice(0, 75) || "Empty note"}</span></button>)}</aside>
+        <div className="notes-layout"><aside className="notes-list"><input className="notes-search" aria-label="Search notes" placeholder="Search notes…" value={notesQuery} onChange={(event) => setNotesQuery(event.target.value)} />{notes.length === 0 ? <p className="empty-notes">No notes yet. Create your first note.</p> : visibleNotes.length === 0 ? <p className="empty-notes">No notes match your search.</p> : visibleNotes.map((note) => <button key={note.id} className={note.id === activeNoteId ? "note-item note-active" : "note-item"} onClick={() => setActiveNoteId(note.id)}><strong>{note.title || "Untitled note"}</strong><span>{note.body.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").slice(0, 75) || "Empty note"}</span></button>)}</aside>
           <div className="note-editor-panel">{activeNote ? <><input className="document-title" aria-label="Note title" value={activeNote.title} onChange={(event) => updateActiveNote({ title: event.target.value })} /><div className="document-toolbar note-toolbar" role="toolbar" aria-label="Note formatting">
               <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("bold")}><strong>B</strong></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("italic")}><em>I</em></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("underline")}><u>U</u></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("strikeThrough")}><s>S</s></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("subscript")}>x₂</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("superscript")}>x²</button>
               <select className="font-picker" aria-label="Note font family" defaultValue="Arial" onChange={(event) => applyFontFamily(event.target.value)}>{[...new Set(["Arial","Arial Black","Arial Narrow","Baskerville","Book Antiqua","Calibri","Cambria","Candara","Century Gothic","Comic Sans MS","Consolas","Courier New","DejaVu Sans","Franklin Gothic Medium","Futura","Garamond","Georgia","Helvetica","Impact","Inter","Liberation Sans","Lucida Console","Lucida Sans","Montserrat","Noto Sans","Noto Serif","Optima","Palatino Linotype","Roboto","Rockwell","Segoe UI","Tahoma","Times New Roman","Trebuchet MS","Verdana","serif","sans-serif","monospace", ...uploadedFonts])].map((font) => <option key={font} value={font}>{font}</option>)}</select>
