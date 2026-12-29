@@ -48,7 +48,12 @@ function tokenize(source: string): Token[] {
     if (!match) throw new Error("#VALUE!");
     position = pattern.lastIndex;
     if (match[1]) tokens.push({ type: "number", value: match[1] });
-    else if (match[2]) tokens.push({ type: "cell", value: match[2].toUpperCase() });
+    else if (match[2]) {
+      const following = source.slice(position).trimStart()[0];
+      tokens.push(following === "("
+        ? { type: "name", value: match[2].toUpperCase() }
+        : { type: "cell", value: match[2].toUpperCase() });
+    }
     else if (match[3]) tokens.push({ type: "name", value: match[3].toUpperCase() });
     else if (match[4]) {
       const value = match[4].trim();
