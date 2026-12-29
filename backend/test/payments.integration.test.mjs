@@ -68,6 +68,10 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
         SESSION_SECRET: secret,
         OTP_SECRET: otpSecret,
         BILLING_INTERVAL: "monthly",
+        FLW_SECRET_KEY: "test-flutterwave-secret",
+        FLW_SECRET_HASH: "test-flutterwave-webhook-secret",
+        FLW_REDIRECT_URL: base + "/billing/return",
+        NODE_OPTIONS: "--import=./test/mock-flutterwave.mjs",
         USDT_REVIEWER_EMAILS: reviewerEmail,
         USDT_NETWORKS_JSON: JSON.stringify([network]),
       },
@@ -191,6 +195,44 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
       assert.equal(paymentRow.rows[0].status, "approved");
       assert.equal(paymentRow.rows[0].verified_confirmations, 12);
       assert.equal(entitlement.rows[0].plan, "ultra");
+    });
+
+
+    await t.test("Flutterwave checkout and signed webhook activate only a verified payment", async () => {
+      const checkout = await request("/api/billing/checkout", other, {
+        method: "POST",
+        body: { plan: "ultra_plus" },
+      });
+      assert.equal(checkout.status, 200);
+      assert.equal(checkout.body.checkout_url, "https://checkout.example.test/session");
+      const invoice = await pool.query("SELECT * FROM invoices WHERE id=$1", [checkout.body.invoice_id]);
+      assert.equal(invoice.rows[0].amount_minor, "1000");
+      assert.equal(invoice.rows[0].status, "pending");
+
+      const webhook = (id, signature = "test-flutterwave-webhook-secret") => fetch(base + "/api/billing/flutterwave/webhook", {
+        method: "POST",
+        headers: { "content-type": "application/json", "verif-hash": signature },
+        body: JSON.stringify({ data: { id, tx_ref: invoice.rows[0].provider_reference } }),
+      });
+
+      assert.equal((await webhook("tx-flw-good", "invalid-signature")).status, 401);
+      assert.equal((await webhook("tx-flw-wrong-amount")).status, 409);
+      const unchanged = await pool.query("SELECT status FROM invoices WHERE id=$1", [checkout.body.invoice_id]);
+      assert.equal(unchanged.rows[0].status, "pending");
+      const notActivated = await pool.query("SELECT id FROM subscriptions WHERE account_id=$1 AND status='active'", [other.id]);
+      assert.equal(notActivated.rowCount, 0);
+
+      assert.equal((await webhook("tx-flw-good")).status, 200);
+      assert.equal((await webhook("tx-flw-good")).status, 200);
+      const [paid, subscriptions, events] = await Promise.all([
+        pool.query("SELECT status FROM invoices WHERE id=$1", [checkout.body.invoice_id]),
+        pool.query("SELECT plan FROM subscriptions WHERE account_id=$1 AND status='active'", [other.id]),
+        pool.query("SELECT event_id FROM payment_events WHERE provider='flutterwave' AND invoice_id=$1", [checkout.body.invoice_id]),
+      ]);
+      assert.equal(paid.rows[0].status, "paid");
+      assert.equal(subscriptions.rowCount, 1);
+      assert.equal(subscriptions.rows[0].plan, "ultra_plus");
+      assert.equal(events.rowCount, 1);
     });
 
     await t.test("rejection does not activate a subscription", async () => {
