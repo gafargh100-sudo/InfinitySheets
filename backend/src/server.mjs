@@ -41,7 +41,7 @@ function sameAmount(left, right) {
     const input = String(value);
     if (!/^(?:0|[1-9]\d*)(?:\.\d{1,8})?$/.test(input)) return null;
     const [whole, fraction = ""] = input.split(".");
-    return \`\${BigInt(whole)}.\${fraction.padEnd(8, "0")}\`;
+    return BigInt(whole).toString() + "." + fraction.padEnd(8, "0");
   };
   const a = normalise(left);
   const b = normalise(right);
