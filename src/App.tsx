@@ -72,7 +72,7 @@ export default function App() {
   const [notes, setNotes] = useState<Note[]>(loadNotes);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [office, setOffice] = useState<OfficeDocument>(loadOffice);
-  const officeEditorRef = useRef<HTMLDivElement>(null);\n  const noteEditorRef = useRef<HTMLDivElement>(null);
+  const officeEditorRef = useRef<HTMLDivElement>(null);\n  const noteEditorRef = useRef<HTMLDivElement>(null);\n  const savedSelectionRef = useRef<Range | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeSheet = workbook.sheets.find((sheet) => sheet.id === workbook.activeSheetId) ?? workbook.sheets[0];
   const cells = activeSheet.cells;
@@ -170,9 +170,25 @@ export default function App() {
     else if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); updateCell(address, ""); }
     else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) { setSelected(address); setDraft(event.key); setEditing(true); }
   };
+  const captureEditorSelection = (editor: HTMLDivElement | null) => {
+    const selection = window.getSelection();
+    if (editor && selection?.rangeCount) {
+      const range = selection.getRangeAt(0);
+      if (editor.contains(range.commonAncestorContainer)) savedSelectionRef.current = range.cloneRange();
+    }
+  };
+  const restoreEditorSelection = (editor: HTMLDivElement) => {
+    const selection = window.getSelection();
+    const range = savedSelectionRef.current;
+    if (selection && range && editor.contains(range.commonAncestorContainer)) {
+      editor.focus();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } else editor.focus();
+  };
   const formatDocument = (command: string, value?: string) => {
     const editor = view === "notes" ? noteEditorRef.current : officeEditorRef.current;
-    editor?.focus();
+    if (editor) restoreEditorSelection(editor);
     document.execCommand(command, false, value);
     if (view === "notes" && editor && activeNoteId) updateActiveNote({ body: editor.innerHTML });
     else if (editor) setOffice((current) => ({ ...current, body: editor.innerHTML }));
@@ -323,7 +339,7 @@ export default function App() {
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("redo")}>Redo</button>
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertHTML", "<table><tbody><tr><th>Heading 1</th><th>Heading 2</th><th>Heading 3</th></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr></tbody></table><p></p>")}>Insert table</button>
           </div>
-          <div ref={officeEditorRef} className="document-editor rich-document-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Document content" aria-multiline="true" data-placeholder="Start writing your document..." onInput={saveOfficeContent} />
+          <div ref={officeEditorRef} className="document-editor rich-document-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Document content" aria-multiline="true" data-placeholder="Start writing your document..." onInput={saveOfficeContent} onMouseUp={() => captureEditorSelection(officeEditorRef.current)} onKeyUp={() => captureEditorSelection(officeEditorRef.current)} onBlur={() => captureEditorSelection(officeEditorRef.current)} />
           <div className="document-export"><span>Saved on this device</span><div><button onClick={() => exportOffice("txt")}>.txt</button><button onClick={() => exportOffice("html")}>.html</button><button onClick={() => exportOffice("doc")}>Word .doc</button><button className="primary-button" onClick={printOffice}>Print / PDF</button></div></div>
         </div>
       </section>}
@@ -337,7 +353,7 @@ export default function App() {
               <select className="font-picker size-picker" aria-label="Note font size" defaultValue="" onChange={(event) => { if (event.target.value) applyFontSize(event.target.value); }}><option value="" disabled>Size</option>{["8","9","10","11","12","14","16","18","20","22","24","28","32","36","48","60","72"].map((size) => <option key={size} value={size}>{size}px</option>)}</select>
               <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertUnorderedList")}>• List</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertOrderedList")}>1. List</button>
             </div>
-            <div ref={noteEditorRef} className="document-editor rich-document-editor note-rich-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Note content" aria-multiline="true" data-placeholder="Write your note..." onInput={saveNoteContent} /><button className="delete-note" onClick={() => { setNotes((current) => current.filter((note) => note.id !== activeNoteId)); setActiveNoteId(null); }}>Delete note</button></> : <p className="empty-notes">Select a note or create a new one.</p>}</div>
+            <div ref={noteEditorRef} className="document-editor rich-document-editor note-rich-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Note content" aria-multiline="true" data-placeholder="Write your note..." onInput={saveNoteContent} onMouseUp={() => captureEditorSelection(noteEditorRef.current)} onKeyUp={() => captureEditorSelection(noteEditorRef.current)} onBlur={() => captureEditorSelection(noteEditorRef.current)} /><button className="delete-note" onClick={() => { setNotes((current) => current.filter((note) => note.id !== activeNoteId)); setActiveNoteId(null); }}>Delete note</button></> : <p className="empty-notes">Select a note or create a new one.</p>}</div>
         </div>
       </section>}
     </main>
