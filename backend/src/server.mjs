@@ -294,7 +294,7 @@ app.post("/api/admin/usdt/reviews/:invoiceId/decision", auth, csrf, async (req, 
   const decision = req.body?.decision;
   const notes = typeof req.body?.notes === "string" ? req.body.notes.trim().slice(0,1000) : "";
   if (!["approve","reject"].includes(decision) || notes.length < 8) return res.status(400).json({ error: "A decision and at least eight characters of review notes are required." });
-  if (decision === "approve" && (req.body?.verified !== true || !Number.isInteger(req.body?.confirmations) || req.body.confirmations < 1 || typeof req.body?.verified_asset_id !== "string" || typeof req.body?.verified_destination !== "string" || typeof req.body?.verified_amount !== "string")) return res.status(400).json({ error: "Approval requires explicit verification of asset, destination, exact amount and confirmations." });
+  if (decision === "approve" && (req.body?.verified !== true || req.body?.verified_success !== true || typeof req.body?.verified_network !== "string" || !Number.isInteger(req.body?.confirmations) || req.body.confirmations < 1 || typeof req.body?.verified_asset_id !== "string" || typeof req.body?.verified_destination !== "string" || typeof req.body?.verified_amount !== "string")) return res.status(400).json({ error: "Approval requires explicit verification of asset, destination, exact amount and confirmations." });
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -304,7 +304,7 @@ app.post("/api/admin/usdt/reviews/:invoiceId/decision", auth, csrf, async (req, 
     if (!found.rowCount || found.rows[0].status !== "submitted" || found.rows[0].invoice_status !== "pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This payment is not awaiting review." }); }
     const payment = found.rows[0];
     if (decision === "approve") {
-      if (req.body.verified_asset_id !== payment.asset_id || req.body.verified_destination.toLowerCase() !== payment.receiving_address.toLowerCase() || req.body.verified_amount !== payment.amount || req.body.confirmations < payment.confirmations_required) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Verified asset, destination and amount must exactly match the invoice." }); }
+      if (req.body.verified_network !== payment.network_id || req.body.verified_asset_id !== payment.asset_id || req.body.verified_destination.toLowerCase() !== payment.receiving_address.toLowerCase() || req.body.verified_amount !== payment.amount || req.body.confirmations < payment.confirmations_required) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Verified asset, destination and amount must exactly match the invoice." }); }
       const duplicate = await client.query("SELECT invoice_id FROM manual_usdt_payments WHERE network_id=$1 AND lower(tx_hash)=lower($2) AND invoice_id<>$3", [payment.network_id,payment.tx_hash,payment.invoice_id]);
       if (duplicate.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This transaction hash has already been used." }); }
       await client.query("UPDATE manual_usdt_payments SET status='approved',reviewed_at=now(),reviewer_account_id=$1,review_notes=$2,verified_confirmations=$3 WHERE invoice_id=$4", [req.account.account_id,notes,req.body.confirmations,payment.invoice_id]);
