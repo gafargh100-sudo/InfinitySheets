@@ -149,6 +149,15 @@ class FormulaParser {
       case "ABS": if (values.length !== 1) throw new Error("#VALUE!"); return Math.abs(values[0]);
       case "ROUND": if (values.length < 1 || values.length > 2) throw new Error("#VALUE!"); { const digits = values[1] ?? 0; const factor = 10 ** Math.max(-10, Math.min(10, digits)); return Math.round((values[0] + Number.EPSILON) * factor) / factor; }
       case "PRODUCT": return values.reduce((product, value) => product * value, 1);
+      case "SQRT": if (values.length !== 1 || values[0] < 0) throw new Error("#NUM!"); return Math.sqrt(values[0]);
+      case "POWER": if (values.length !== 2) throw new Error("#VALUE!"); { const result = values[0] ** values[1]; if (!Number.isFinite(result)) throw new Error("#NUM!"); return result; }
+      case "MOD": if (values.length !== 2) throw new Error("#VALUE!"); if (values[1] === 0) throw new Error("#DIV/0!"); return values[0] % values[1];
+      case "INT": if (values.length !== 1) throw new Error("#VALUE!"); return Math.floor(values[0]);
+      case "SIGN": if (values.length !== 1) throw new Error("#VALUE!"); return Math.sign(values[0]);
+      case "PI": if (values.length !== 0) throw new Error("#VALUE!"); return Math.PI;
+      case "EXP": if (values.length !== 1) throw new Error("#VALUE!"); { const result = Math.exp(values[0]); if (!Number.isFinite(result)) throw new Error("#NUM!"); return result; }
+      case "LN": if (values.length !== 1 || values[0] <= 0) throw new Error("#NUM!"); return Math.log(values[0]);
+      case "LOG10": if (values.length !== 1 || values[0] <= 0) throw new Error("#NUM!"); return Math.log10(values[0]);
       default: throw new Error("#NAME?");
     }
   }
