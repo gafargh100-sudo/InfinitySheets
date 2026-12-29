@@ -8,10 +8,6 @@ type AuthScreenProps = {
 
 type ApiResponse = { message?: string; error?: string; verified?: boolean };
 
-function csrfHeaders(): Record<string, string> {
-  const token = document.cookie.split("; ").find((part) => part.startsWith("infinity_csrf="))?.split("=").slice(1).join("=");
-  return token ? { "X-CSRF-Token": decodeURIComponent(token) } : {};
-}
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
@@ -19,9 +15,16 @@ async function authRequest(path: string, body: Record<string, unknown>): Promise
   if (!API_BASE) {
     throw new Error("Account services are not connected yet. Please try again when INFINITY account services are available.");
   }
+  let csrfHeader: Record<string, string> = {};
+  if (path === "/api/marketing/newsletter/subscribe") {
+    const csrfResponse = await fetch(`${API_BASE}/api/auth/csrf`, { credentials: "include" });
+    const csrfResult = await csrfResponse.json().catch(() => ({})) as { csrf_token?: string; error?: string };
+    if (!csrfResponse.ok || !csrfResult.csrf_token) throw new Error(csrfResult.error || "Secure account session unavailable.");
+    csrfHeader = { "X-CSRF-Token": csrfResult.csrf_token };
+  }
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...csrfHeaders() },
+    headers: { "Content-Type": "application/json", ...csrfHeader },
     credentials: "include",
     body: JSON.stringify(body),
   });

@@ -46,7 +46,7 @@ async function createSession(accountId, res) {
   const token = randomToken();
   const csrf = randomToken(24);
   await pool.query("INSERT INTO sessions(token_hash,account_id,csrf_hash,expires_at) VALUES($1,$2,$3,now()+interval '30 days')", [keyedHash(token, process.env.SESSION_SECRET), accountId, sha256(csrf)]);
-  sessionCookie(res, token, csrf);
+  sessionCookie(res, token);
 }
 async function auth(req, res, next) {
   try {
@@ -61,9 +61,8 @@ async function auth(req, res, next) {
   } catch (error) { next(error); }
 }
 function csrf(req, res, next) {
-  const cookies = parseCookies(req.headers.cookie);
   const supplied = req.get("x-csrf-token");
-  if (!supplied || !cookies.infinity_csrf || !safeEqual(sha256(supplied), req.sessionCsrfHash) || !safeEqual(supplied, cookies.infinity_csrf)) return res.status(403).json({ error: "CSRF validation failed." });
+  if (!supplied || !safeEqual(sha256(supplied), req.sessionCsrfHash)) return res.status(403).json({ error: "CSRF validation failed." });
   next();
 }
 async function entitlements(accountId) {
@@ -153,11 +152,19 @@ app.get("/api/auth/google/callback", async (req, res, next) => {
 app.get("/api/auth/session", auth, async (req, res, next) => {
   try { res.json({ authenticated: true, account: safeProfile(req.account, await entitlements(req.account.id)) }); } catch (error) { next(error); }
 });
+app.get("/api/auth/csrf", auth, async (req, res, next) => {
+  try {
+    const token = randomToken(24);
+    const digest = sha256(token);
+    await pool.query("UPDATE sessions SET csrf_hash=$1 WHERE token_hash=$2", [digest, req.sessionHash]);
+    req.sessionCsrfHash = digest;
+    res.json({ csrf_token: token });
+  } catch (error) { next(error); }
+});
 app.post("/api/auth/logout", auth, csrf, async (req, res, next) => {
   try {
     await pool.query("UPDATE sessions SET revoked_at=now() WHERE token_hash=$1", [req.sessionHash]);
     res.append("Set-Cookie", cookie("infinity_session", "", { secure: cookieSecure, maxAge: 1 }));
-    res.append("Set-Cookie", cookie("infinity_csrf", "", { httpOnly: false, secure: cookieSecure, maxAge: 1 }));
     res.json({ logged_out: true });
   } catch (error) { next(error); }
 });

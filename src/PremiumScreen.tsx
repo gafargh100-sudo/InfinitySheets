@@ -12,7 +12,7 @@ type PremiumAnalysis = {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 type PlanId = "free" | "ultra" | "ultra_plus";
-function csrfToken(): string { const value = document.cookie.split("; ").find((part) => part.startsWith("infinity_csrf="))?.split("=").slice(1).join("="); return value ? decodeURIComponent(value) : ""; }
+async function csrfToken(): Promise<string> { const response = await fetch(API_BASE + "/api/auth/csrf", { credentials: "include" }); const result = await response.json().catch(() => ({})); if (!response.ok || !result.csrf_token) throw new Error(result.error || "Secure account session unavailable."); return result.csrf_token; }
 
 type PremiumScreenProps = {
   active: boolean;
@@ -50,9 +50,10 @@ export default function PremiumScreen({ active, loading, accountEmail, analysis,
     setPlanBusy(plan);
     setPlanNotice("");
     try {
+      const token = await csrfToken();
       const response = await fetch(API_BASE + (plan === "free" ? "/api/account/plan" : "/api/billing/checkout"), {
         method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
         body: JSON.stringify({ plan })
       });
       const result = await response.json().catch(() => ({}));

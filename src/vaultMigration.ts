@@ -53,13 +53,14 @@ export async function encryptLegacyWorkspace(
 
 /** Upload only authenticated ciphertext envelopes. The user must explicitly invoke this function. */
 export async function uploadEncryptedWorkspace(apiBase: string, records: LegacyEncryptedRecord[]): Promise<void> {
-  const csrf = document.cookie.split("; ").find((part) => part.startsWith("infinity_csrf="))?.split("=").slice(1).join("=");
-  if (!csrf) throw new Error("Your secure account session is missing. Sign in again.");
+  const csrfResponse = await fetch(`${apiBase.replace(/\/$/, "")}/api/auth/csrf`, { credentials: "include" });
+  const csrfResult = await csrfResponse.json().catch(() => ({})) as { csrf_token?: string };
+  if (!csrfResponse.ok || !csrfResult.csrf_token) throw new Error("Your secure account session is missing. Sign in again.");
   for (const record of records) {
     const response = await fetch(`${apiBase.replace(/\/$/, "")}/api/workspace/objects/${encodeURIComponent(record.objectId)}`, {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": decodeURIComponent(csrf) },
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfResult.csrf_token },
       body: JSON.stringify({ envelope: { ...record.envelope, version: 1 } })
     });
     if (!response.ok) throw new Error("Encrypted workspace upload failed. Your original local files remain unchanged.");

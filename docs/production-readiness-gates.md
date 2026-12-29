@@ -6,7 +6,7 @@
 - HttpOnly session cookie, double-submit CSRF, origin checks, security headers and rate limits.
 - Server-derived Free / ULTRA / ULTRA PLUS entitlements.
 - Flutterwave checkout and independently verified, idempotent webhook activation behind disabled-by-default configuration.
-- Encrypted-envelope storage endpoint; client-side Argon2id/XChaCha20-Poly1305 vault module and explicit non-destructive legacy-export encryption helper.
+- Encrypted-envelope storage endpoint; client-side scrypt/XChaCha20-Poly1305 vault module and explicit non-destructive legacy-export encryption helper.
 - Advertising slot disabled until approval configuration is explicitly enabled.
 
 ## Not yet production-enabled
