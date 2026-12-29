@@ -192,11 +192,9 @@ export default function App() {
     popup.document.close(); popup.focus(); popup.print();
   };
   const exportCsv = () => {
-    const quote = (value: string) => /[",\
-]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
+    const quote = (value: string) => /[",\\r\\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
     const lines = Array.from({ length: rowCount }, (_, r) => Array.from({ length: columnCount }, (_, c) => quote(cells[cellAddress(r, c)] ?? "")).join(","));
-    downloadBlob(new Blob(["\\uFEFF" + lines.join("\\r\
-")], { type: "text/csv;charset=utf-8" }), activeSheet.name + ".csv");
+    downloadBlob(new Blob(["\\uFEFF" + lines.join("\\r\\n")], { type: "text/csv;charset=utf-8" }), activeSheet.name + ".csv");
   };
   const createNote = () => {
     const note: Note = { id: crypto.randomUUID(), title: "New note", body: "", updatedAt: Date.now() };
@@ -252,9 +250,25 @@ export default function App() {
         </section><div className="bottom-note">Changes are stored on this device. Keep a downloaded .xlsx copy for backup.</div>
       </>}
 
-      {view === "office" && <section className="product-workspace"><div className="workspace-heading"><div><span className="eyebrow">OFFICE</span><h1>Document editor</h1><p>Create and edit documents in your workspace.</p></div><span className="local-chip">Saved on this device</span></div>
+      {view === "office" && <section className="product-workspace"><div className="workspace-heading"><div><span className="eyebrow">OFFICE</span><h1>Document editor</h1><p>Create and edit formatted documents.</p></div><span className="local-chip">Saved on this device</span></div>
         <div className="document-paper"><input className="document-title" aria-label="Document title" value={office.title} onChange={(event) => setOffice((current) => ({ ...current, title: event.target.value }))} placeholder="Document title" />
-          <textarea className="document-editor" aria-label="Document content" value={office.body} onChange={(event) => setOffice((current) => ({ ...current, body: event.target.value }))} placeholder="Start writing your document..." /></div>
+          <div className="document-toolbar" role="toolbar" aria-label="Document formatting">
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("bold")} aria-label="Bold"><strong>B</strong></button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("italic")} aria-label="Italic"><em>I</em></button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("underline")} aria-label="Underline"><u>U</u></button>
+            <span className="toolbar-divider" />
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("formatBlock", "h1")}>Heading</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("formatBlock", "h2")}>Subheading</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("formatBlock", "p")}>Normal</button>
+            <span className="toolbar-divider" />
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertUnorderedList")}>• List</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertOrderedList")}>1. List</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyLeft")}>Left</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyCenter")}>Center</button>
+          </div>
+          <div ref={officeEditorRef} className="document-editor rich-document-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Document content" aria-multiline="true" data-placeholder="Start writing your document..." onInput={saveOfficeContent} />
+          <div className="document-export"><span>Saved on this device</span><div><button onClick={() => exportOffice("txt")}>.txt</button><button onClick={() => exportOffice("html")}>.html</button><button onClick={() => exportOffice("doc")}>Word .doc</button><button className="primary-button" onClick={printOffice}>Print / PDF</button></div></div>
+        </div>
       </section>}
 
       {view === "notes" && <section className="product-workspace"><div className="workspace-heading"><div><span className="eyebrow">NOTES</span><h1>Your notes</h1><p>Capture ideas and keep quick notes in one place.</p></div><button className="toolbar-button primary-button" onClick={createNote}>+ New note</button></div>
