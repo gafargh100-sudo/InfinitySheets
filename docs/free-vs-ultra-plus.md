@@ -1,38 +1,41 @@
-# INFINITY SHEETS — Free vs ULTRA PLUS
+# INFINITY SHEETS — Free, ULTRA and ULTRA PLUS
 
 ## Product principle
 
-Free is a useful, permanent workspace, not a crippled trial. ULTRA PLUS is an optional subscription for users who need more advanced analysis, larger workflows and connected collaboration. Account registration does not require a subscription.
+Free is a useful, permanent workspace—not a crippled trial. ULTRA and ULTRA PLUS are optional subscriptions for users who need more advanced capabilities, capacity and workflows. Account registration does not require a subscription.
 
-| Capability | Free | ULTRA PLUS |
-|---|---|---|
-| Spreadsheet editing | Included | Included |
-| Core formulas and cell formatting | Included | Included |
-| Multiple sheets | Included | Included |
-| CSV/XLSX import and export | Included | Included |
-| Documents and rich text formatting | Included | Included |
-| Notes and search | Included | Included |
-| Basic file and folder management | Included | Included |
-| Browser-local saving | Included | Included |
-| Advanced statistical formulas (COUNT, SUMSQ, STDEV, STDEVP, VAR, VARP, LARGE, SMALL, GEOMEAN, HARMEAN) | Locked | Included when active entitlement is verified |
-| Live worksheet analysis (sum, average, median, minimum, maximum, standard deviation) | Not included | Included when active entitlement is verified |
-| Advanced workbook analysis and insights | Not included | Planned |
-| Expanded document templates and premium production/export workflows | Not included | Planned |
-| Enhanced file workspace and higher workspace limits | Not included | Planned; limits to be published before sale |
-| Encrypted cloud sync across devices | Not included | Planned, subject to E2EE implementation and review |
-| Secure sharing and collaboration | Not included | Planned, subject to end-to-end key-sharing design |
-| Priority support | Standard support policy | Planned; response commitments to be published before sale |
+## Edition summary
 
-## Current implementation status
+| Capability | Free | ULTRA | ULTRA PLUS |
+|---|---|---|---|
+| Spreadsheet editing, multiple sheets, core formulas and formatting | Included | Included | Included |
+| CSV/XLSX import and export | Included | Included | Included |
+| Documents, rich-text notes, search and basic file management | Included | Included | Included |
+| Browser-local saving and offline use after app caching | Included | Included | Included |
+| Advanced statistical formulas (COUNT, SUMSQ, STDEV, STDEVP, VAR, VARP, LARGE, SMALL, GEOMEAN, HARMEAN) | Not included | Planned first paid tier | Included |
+| Live worksheet analysis (sum, average, median, minimum, maximum, standard deviation) | Not included | Planned first paid tier | Included |
+| Advanced workbook analysis and visual reporting | Not included | Not included | Planned |
+| Premium document templates and production workflows | Not included | Selected templates planned | Expanded library planned |
+| Higher published workspace limits | Standard limits | Higher limits planned | Highest limits planned |
+| Encrypted cloud sync and cross-device workspace | Not included until E2EE service exists | Not included until E2EE service exists | Planned |
+| Secure sharing and collaboration | Not included until key-sharing design is ready | Not included until key-sharing design is ready | Planned |
 
-- The Free workspace is the existing product.
-- The premium workspace, ten gated statistical formulas and live worksheet analysis are implemented in the ULTRA PLUS feature branch and are awaiting review/merge.
-- The frontend entitlement check fails closed. No real subscription can activate until account, subscription and payment-verification backend services are implemented.
-- Cloud sync, collaboration, advanced insights and premium document/file features are roadmap items, not currently available.
-- E2EE must protect both Free and ULTRA PLUS users' workspace content. Privacy is a product-wide protection, not a paid perk.
+## Implementation status — do not overstate
+
+- The Free workspace is implemented.
+- Ten additional statistical formulas and live worksheet analysis are implemented in the premium feature branch, currently gated as ULTRA PLUS.
+- The proposed three-tier model moves those capabilities into ULTRA. This requires an entitlement, formula-gating, UI and test migration before launch.
+- No real subscription can activate until account, subscription and payment-verification backend services are implemented.
+- Advanced insights, premium document workflows, higher limits, cloud sync and collaboration are roadmap items, not currently available.
+- The current app saves data in the browser. It does not yet sync a user's workspace to another device.
 
 ## Why subscribe?
 
-ULTRA PLUS is for people who use spreadsheets and documents for more demanding work. The immediate value is deeper statistical analysis and built-in worksheet summaries without manually building every calculation. The longer-term value is a secure, connected workspace with advanced analysis, richer document workflows and collaboration—only once those capabilities are actually released.
+- **ULTRA:** Deeper statistical formulas and live worksheet summaries for users who need more from their spreadsheets.
+- **ULTRA PLUS:** The higher-capacity, advanced-workflow tier, with richer analysis and connected workspace capabilities as those features are actually released.
 
-Do not charge users for roadmap promises. Publish the exact included features, storage limits, supported devices, renewal terms and cancellation rules before accepting payment.
+Do not charge users for roadmap promises. Publish exact features, limits, supported devices, billing terms, renewal and cancellation rules before accepting payment.
+
+## Privacy
+
+E2EE and user-controlled encryption keys must protect Free, ULTRA and ULTRA PLUS equally. Privacy is a product-wide protection, not a paid feature. Email verification proves account access; it does not decrypt files.
