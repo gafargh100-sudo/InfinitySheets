@@ -67,6 +67,7 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
         PGSSL: "disable",
         SESSION_SECRET: secret,
         OTP_SECRET: otpSecret,
+        BILLING_INTERVAL: "monthly",
         USDT_REVIEWER_EMAILS: reviewerEmail,
         USDT_NETWORKS_JSON: JSON.stringify([network]),
       },
