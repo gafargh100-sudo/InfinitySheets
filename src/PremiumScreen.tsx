@@ -1,5 +1,16 @@
+type PremiumAnalysis = {
+  numericCells: number;
+  sum: number;
+  average: number;
+  median: number;
+  minimum: number;
+  maximum: number;
+  standardDeviation: number;
+};
+
 type PremiumScreenProps = {
   active: boolean;
+  analysis: PremiumAnalysis;
   loading: boolean;
   accountEmail: string;
   onSignIn: () => void;
@@ -8,14 +19,14 @@ type PremiumScreenProps = {
 
 const features: Array<{ title: string; description: string; status: "Available" | "In development" | "Planned" }> = [
   { title: "Advanced formula pack", description: "Deeper statistical and analytical calculations, including COUNT, variance, standard deviation, ranking and aggregation functions.", status: "Available" },
-  { title: "Advanced data analysis", description: "Richer data summaries, analysis workflows and decision-ready insights from your workbooks.", status: "In development" },
+  { title: "Advanced data analysis", description: "Live statistical summaries of the active worksheet, including total, average, median, range and standard deviation.", status: "Available" },
   { title: "Expanded document tools", description: "Premium document production, reusable layouts and advanced export workflows.", status: "Planned" },
   { title: "Enhanced file workspace", description: "Larger workspace capabilities, improved organisation and premium file workflows.", status: "Planned" },
   { title: "Cloud workspace and sync", description: "Access and keep your work in sync across signed-in devices.", status: "Planned" },
   { title: "Collaboration", description: "Share workspaces and collaborate with other people using controlled access.", status: "Planned" },
 ];
 
-export default function PremiumScreen({ active, loading, accountEmail, onSignIn, onRefresh }: PremiumScreenProps) {
+export default function PremiumScreen({ active, loading, accountEmail, analysis, onSignIn, onRefresh }: PremiumScreenProps) {
   return (
     <section className="premium-page">
       <div className="premium-hero">
@@ -43,6 +54,19 @@ export default function PremiumScreen({ active, loading, accountEmail, onSignIn,
           </article>
         ))}
       </div>
+      {active && (
+        <section className="premium-analysis">
+          <div className="premium-section-heading"><div><h2>Live worksheet analysis</h2><p>Calculated from numeric values in your active worksheet.</p></div><span className="premium-analysis-count">{analysis.numericCells} numeric cells</span></div>
+          {analysis.numericCells ? <div className="premium-metric-grid">
+            <article><small>SUM</small><strong>{analysis.sum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
+            <article><small>AVERAGE</small><strong>{analysis.average.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
+            <article><small>MEDIAN</small><strong>{analysis.median.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
+            <article><small>MINIMUM</small><strong>{analysis.minimum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
+            <article><small>MAXIMUM</small><strong>{analysis.maximum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
+            <article><small>STD. DEVIATION</small><strong>{analysis.standardDeviation.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
+          </div> : <p className="premium-analysis-empty">No numeric values found in the active worksheet yet. Add numbers to see the analysis.</p>}
+        </section>
+      )}
       <div className="premium-footer-panel">
         <div><strong>{active ? "Your ULTRA PLUS access is verified." : "Unlock the ULTRA PLUS workspace."}</strong><p>{active ? "Advanced formula functions are enabled in Sheets. Other premium capabilities will appear here as they are completed." : "Subscription activation is not available until secure account and payment services are connected. No payment or access is simulated."}</p></div>
         {!active && <button className="toolbar-button primary-button" onClick={onSignIn}>{accountEmail ? "Check subscription" : "Sign in or create account"}</button>}
