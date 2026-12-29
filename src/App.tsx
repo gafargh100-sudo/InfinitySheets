@@ -63,6 +63,16 @@ const loadNotes = (): Note[] => {
   } catch { return []; }
 };
 const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const sanitizeImportedHtml = (html: string) => {
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  parsed.querySelectorAll("script,iframe,object,embed,form,link,meta").forEach((element) => element.remove());
+  parsed.body.querySelectorAll("*").forEach((element) => {
+    Array.from(element.attributes).forEach((attribute) => {
+      if (/^on/i.test(attribute.name) || (["href", "src", "xlink:href"].includes(attribute.name.toLowerCase()) && /^\\s*javascript:/i.test(attribute.value))) element.removeAttribute(attribute.name);
+    });
+  });
+  return parsed.body.innerHTML;
+};
 type StoredFont = { family: string; blob: Blob };
 const FONT_DB_NAME = "infinity-sheets-font-library";
 const openFontDb = (): Promise<IDBDatabase> => new Promise((resolve, reject) => {
@@ -373,7 +383,7 @@ export default function App() {
     if (!file) return;
     const raw = await file.text();
     const isHtml = /\.html?$/i.test(file.name);
-    const body = isHtml ? raw : raw.split(/\r?\n/).map((line) => "<p>" + escapeHtml(line) + "</p>").join("");
+    const body = isHtml ? sanitizeImportedHtml(raw) : raw.split(/\r?\n/).map((line) => "<p>" + escapeHtml(line) + "</p>").join("");
     const title = file.name.replace(/\.[^.]+$/, "") || "Imported document";
     const documentFile = { id: crypto.randomUUID(), title, body, updatedAt: Date.now() };
     setDocumentFiles((current) => [...current, documentFile]);
