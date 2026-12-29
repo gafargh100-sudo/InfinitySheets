@@ -51,6 +51,34 @@ const loadNotes = (): Note[] => {
   } catch { return []; }
 };
 const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+type StoredFont = { family: string; blob: Blob };
+const FONT_DB_NAME = "infinity-sheets-font-library";
+const openFontDb = (): Promise<IDBDatabase> => new Promise((resolve, reject) => {
+  const request = indexedDB.open(FONT_DB_NAME, 1);
+  request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains("font-files")) request.result.createObjectStore("font-files", { keyPath: "family" }); };
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+const saveFontBlob = async (font: StoredFont) => {
+  const db = await openFontDb();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction("font-files", "readwrite");
+    transaction.objectStore("font-files").put(font);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+  });
+  db.close();
+};
+const readFontBlobs = async (): Promise<StoredFont[]> => {
+  const db = await openFontDb();
+  const result = await new Promise<StoredFont[]>((resolve, reject) => {
+    const request = db.transaction("font-files", "readonly").objectStore("font-files").getAll();
+    request.onsuccess = () => resolve(request.result as StoredFont[]);
+    request.onerror = () => reject(request.error);
+  });
+  db.close();
+  return result;
+};
 const loadOffice = (): OfficeDocument => {
   try {
     const saved = JSON.parse(localStorage.getItem(OFFICE_KEY) ?? "null") as OfficeDocument | null;
@@ -71,7 +99,7 @@ export default function App() {
   const [savedAt, setSavedAt] = useState("Saved locally");
   const [notes, setNotes] = useState<Note[]>(loadNotes);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
-  const [office, setOffice] = useState<OfficeDocument>(loadOffice);
+  const [office, setOffice] = useState<OfficeDocument>(loadOffice);\n  const [uploadedFonts, setUploadedFonts] = useState<string[]>([]);
   const officeEditorRef = useRef<HTMLDivElement>(null);\n  const noteEditorRef = useRef<HTMLDivElement>(null);\n  const savedSelectionRef = useRef<Range | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeSheet = workbook.sheets.find((sheet) => sheet.id === workbook.activeSheetId) ?? workbook.sheets[0];
@@ -95,7 +123,17 @@ export default function App() {
   useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
   useEffect(() => { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }, [notes]);
   useEffect(() => { localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [office]);
-  useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);\n  useEffect(() => { if (view === "notes" && noteEditorRef.current) noteEditorRef.current.innerHTML = activeNote?.body ?? ""; }, [view, activeNoteId]);
+  useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);
+  useEffect(() => {
+    readFontBlobs().then(async (fonts) => {
+      const loaded: string[] = [];
+      for (const item of fonts) {
+        try { const face = new FontFace(item.family, await item.blob.arrayBuffer()); await face.load(); document.fonts.add(face); loaded.push(item.family); }
+        catch { /* Keep other fonts available if one file is invalid. */ }
+      }
+      setUploadedFonts(loaded);
+    }).catch(() => { /* Font storage may be unavailable in private browsing. */ });
+  }, []);\n  useEffect(() => { if (view === "notes" && noteEditorRef.current) noteEditorRef.current.innerHTML = activeNote?.body ?? ""; }, [view, activeNoteId]);
 
   const updateCell = (address: string, value: string) => {
     setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, cells: { ...sheet.cells, [address]: value } } : sheet) }));
@@ -195,6 +233,21 @@ export default function App() {
   };
   const saveNoteContent = () => {
     if (noteEditorRef.current && activeNoteId) updateActiveNote({ body: noteEditorRef.current.innerHTML });
+  };
+  const uploadFont = async (file?: File) => {
+    if (!file) return;
+    const extension = /\\.(ttf|otf|woff2?)$/i.exec(file.name)?.[1]?.toLowerCase();
+    if (!extension) return;
+    const family = file.name.replace(/\\.(ttf|otf|woff2?)$/i, "").replace(/[_-]+/g, " ").trim();
+    if (!family) return;
+    try {
+      const face = new FontFace(family, await file.arrayBuffer());
+      await face.load();
+      document.fonts.add(face);
+      await saveFontBlob({ family, blob: file });
+      setUploadedFonts((current) => current.includes(family) ? current : [...current, family]);
+      applyFontFamily(family);
+    } catch { window.alert("This font could not be loaded. Try a valid TTF, OTF, WOFF or WOFF2 file."); }
   };
   const applyFontFamily = (font: string) => {
     const editor = view === "notes" ? noteEditorRef.current : officeEditorRef.current;
@@ -335,10 +388,10 @@ export default function App() {
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("underline")} aria-label="Underline"><u>U</u></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("strikeThrough")} aria-label="Strikethrough"><s>S</s></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("subscript")} aria-label="Subscript">x₂</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("superscript")} aria-label="Superscript">x²</button>
             <span className="toolbar-divider" />
             <select className="font-picker" aria-label="Font family" defaultValue="Arial" onChange={(event) => applyFontFamily(event.target.value)}>
-              {["Arial","Arial Black","Arial Narrow","Baskerville","Book Antiqua","Calibri","Cambria","Candara","Century Gothic","Comic Sans MS","Consolas","Courier New","DejaVu Sans","Franklin Gothic Medium","Futura","Garamond","Georgia","Helvetica","Impact","Inter","Liberation Sans","Lucida Console","Lucida Sans","Montserrat","Noto Sans","Noto Serif","Optima","Palatino Linotype","Roboto","Rockwell","Segoe UI","Tahoma","Times New Roman","Trebuchet MS","Verdana","system-ui","serif","sans-serif","monospace"].map((font) => <option key={font} value={font}>{font}</option>)}
+              {[...new Set(["Arial","Arial Black","Arial Narrow","Baskerville","Book Antiqua","Calibri","Cambria","Candara","Century Gothic","Comic Sans MS","Consolas","Courier New","DejaVu Sans","Franklin Gothic Medium","Futura","Garamond","Georgia","Helvetica","Impact","Inter","Liberation Sans","Lucida Console","Lucida Sans","Montserrat","Noto Sans","Noto Serif","Optima","Palatino Linotype","Roboto","Rockwell","Segoe UI","Tahoma","Times New Roman","Trebuchet MS","Verdana","system-ui","serif","sans-serif","monospace", ...uploadedFonts])].map((font) => <option key={font} value={font}>{font}</option>)}
             </select>
             <label className="color-control" title="Text color">Text <input type="color" aria-label="Text color" defaultValue="#243047" onChange={(event) => formatDocument("foreColor", event.target.value)} /></label><label className="color-control" title="Highlight color">Highlight <input type="color" aria-label="Highlight color" defaultValue="#fff2a8" onChange={(event) => formatDocument("hiliteColor", event.target.value)} /></label>
-            <input className="custom-font-input" aria-label="Custom font family" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
+            <label className="font-upload">Add font<input type="file" accept=".ttf,.otf,.woff,.woff2" onChange={(event) => { uploadFont(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>\n            <input className="custom-font-input" aria-label="Custom font family" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
             <select className="font-picker size-picker" aria-label="Font size" defaultValue="" onChange={(event) => { if (event.target.value) applyFontSize(event.target.value); }}>
               <option value="" disabled>Size</option>{["8","9","10","11","12","14","16","18","20","22","24","28","32","36","48","60","72"].map((size) => <option key={size} value={size}>{size}px</option>)}
             </select>
@@ -368,7 +421,7 @@ export default function App() {
               <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("bold")}><strong>B</strong></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("italic")}><em>I</em></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("underline")}><u>U</u></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("strikeThrough")}><s>S</s></button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("subscript")}>x₂</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("superscript")}>x²</button>
               <select className="font-picker" aria-label="Note font family" defaultValue="Arial" onChange={(event) => applyFontFamily(event.target.value)}>{["Arial","Arial Black","Arial Narrow","Baskerville","Book Antiqua","Calibri","Cambria","Candara","Century Gothic","Comic Sans MS","Consolas","Courier New","DejaVu Sans","Franklin Gothic Medium","Futura","Garamond","Georgia","Helvetica","Impact","Inter","Liberation Sans","Lucida Console","Lucida Sans","Montserrat","Noto Sans","Noto Serif","Optima","Palatino Linotype","Roboto","Rockwell","Segoe UI","Tahoma","Times New Roman","Trebuchet MS","Verdana","serif","sans-serif","monospace"].map((font) => <option key={font} value={font}>{font}</option>)}</select>
               <label className="color-control" title="Text color">Text <input type="color" aria-label="Note text color" defaultValue="#243047" onChange={(event) => formatDocument("foreColor", event.target.value)} /></label><label className="color-control" title="Highlight color">Highlight <input type="color" aria-label="Note highlight color" defaultValue="#fff2a8" onChange={(event) => formatDocument("hiliteColor", event.target.value)} /></label>
-              <input className="custom-font-input" aria-label="Custom note font" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
+              <label className="font-upload">Add font<input type="file" accept=".ttf,.otf,.woff,.woff2" onChange={(event) => { uploadFont(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>\n              <input className="custom-font-input" aria-label="Custom note font" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
               <select className="font-picker size-picker" aria-label="Note font size" defaultValue="" onChange={(event) => { if (event.target.value) applyFontSize(event.target.value); }}><option value="" disabled>Size</option>{["8","9","10","11","12","14","16","18","20","22","24","28","32","36","48","60","72"].map((size) => <option key={size} value={size}>{size}px</option>)}</select>
               <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertUnorderedList")}>• List</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertOrderedList")}>1. List</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyLeft")}>Left</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyCenter")}>Center</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyRight")}>Right</button><button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyFull")}>Justify</button>
             </div>
