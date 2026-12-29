@@ -14,7 +14,7 @@ jobs:
         run: |
           git init --object-format=sha256
           git remote add origin https://github.com/gafargh100-sudo/InfinitySheets.git
-          git fetch --depth=1 origin main
+          git fetch --depth=1 origin "${GITHUB_SHA}"
           git checkout -B main FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
@@ -27,3 +27,24 @@ jobs:
           npm audit --omit=dev
       - run: npm test
       - run: npm run build
+      - name: Publish build diagnostics when verification fails
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { execSync } = require("child_process");
+            let output = "";
+            for (const command of ["npx tsc -b --pretty false", "npx vite build"]) {
+              try {
+                output += "$ " + command + "\\n" + execSync(command, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) + "\\n";
+              } catch (error) {
+                output += "$ " + command + "\\n" + (error.stdout || "") + (error.stderr || "") + "\\n";
+              }
+            }
+            const issue = await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: "Temporary CI diagnostics for " + context.sha.slice(0, 12),
+              body: "Automated build diagnostics for commit " + context.sha + "\\n\\n<pre>\\n" + output.slice(0, 60000) + "\\n</pre>"
+            });
+            core.info("Diagnostics issue: " + issue.data.html_url);
