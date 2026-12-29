@@ -40,6 +40,21 @@ describe("formula engine", () => {
     expect(evaluateCell("A1", { A1: "=CEILING(13,5)" })).toBe("15");
     expect(evaluateCell("A1", { A1: "=FLOOR(13,5)" })).toBe("10");
   });
+  it("locks ULTRA PLUS statistical functions on the Free plan", () => {
+    expect(evaluateCell("A1", { A1: "=COUNT(B1:B3)" })).toBe("#PREMIUM!");
+    expect(evaluateCell("A1", { A1: "=STDEV(2,4,6)" })).toBe("#PREMIUM!");
+  });
+  it("unlocks the ULTRA PLUS statistical formula pack only with verified access", () => {
+    const options = { ultraPlus: true };
+    expect(evaluateCell("A1", { A1: "=COUNT(B1:B3)", B1: "2", B2: "4", B3: "6" }, new Set(), options)).toBe("3");
+    expect(evaluateCell("A1", { A1: "=SUMSQ(2,3)" }, new Set(), options)).toBe("13");
+    expect(evaluateCell("A1", { A1: "=STDEV(2,4,6)" }, new Set(), options)).toBe("2");
+    expect(evaluateCell("A1", { A1: "=VARP(2,4,6)" }, new Set(), options)).toBe("2.6666666667");
+    expect(evaluateCell("A1", { A1: "=LARGE(2,9,5,2)" }, new Set(), options)).toBe("5");
+    expect(evaluateCell("A1", { A1: "=SMALL(2,9,5,1)" }, new Set(), options)).toBe("2");
+    expect(evaluateCell("A1", { A1: "=GEOMEAN(4,16)" }, new Set(), options)).toBe("8");
+    expect(evaluateCell("A1", { A1: "=HARMEAN(2,4)" }, new Set(), options)).toBe("2.6666666667");
+  });
   it("detects division by zero", () => {
     expect(evaluateCell("A1", { A1: "=4/0" })).toBe("#DIV/0!");
   });

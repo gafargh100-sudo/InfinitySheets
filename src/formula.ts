@@ -38,6 +38,9 @@ function expandRange(start: string, end: string): string[] {
 
 type Token = { type: "number" | "cell" | "name" | "operator"; value: string };
 
+const ULTRA_PLUS_FUNCTIONS = new Set(["COUNT", "STDEV", "STDEVP", "VAR", "VARP", "LARGE", "SMALL", "SUMSQ", "GEOMEAN", "HARMEAN"]);
+export type FormulaOptions = { ultraPlus?: boolean };
+
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
   const pattern = /\s*(?:(\d+(?:\.\d*)?|\.\d+)|([A-Za-z]+[1-9][0-9]*)|([A-Za-z]+)|([()+\-*/, :]))/gy;
@@ -67,7 +70,8 @@ class FormulaParser {
   private index = 0;
   constructor(
     private readonly tokens: Token[],
-    private readonly readCell: (address: string) => number
+    private readonly readCell: (address: string) => number,
+    private readonly options: FormulaOptions = {}
   ) {}
 
   parse(): number {
@@ -127,6 +131,7 @@ class FormulaParser {
 
   private functionCall(name: string): number {
     if (!this.peek("(")) throw new Error("#NAME?");
+    if (ULTRA_PLUS_FUNCTIONS.has(name) && this.options.ultraPlus !== true) throw new Error("#PREMIUM!");
     this.take();
     const values: number[] = [];
     if (!this.peek(")")) {
@@ -168,6 +173,29 @@ class FormulaParser {
       case "ROUNDDOWN": if (values.length < 1 || values.length > 2) throw new Error("#VALUE!"); { const factor = 10 ** Math.max(-10, Math.min(10, values[1] ?? 0)); return Math.sign(values[0]) * Math.floor(Math.abs(values[0] * factor)) / factor; }
       case "CEILING": if (values.length !== 2 || values[1] <= 0) throw new Error("#NUM!"); return Math.ceil(values[0] / values[1]) * values[1];
       case "FLOOR": if (values.length !== 2 || values[1] <= 0) throw new Error("#NUM!"); return Math.floor(values[0] / values[1]) * values[1];
+      case "COUNT": return values.length;
+      case "SUMSQ": return values.reduce((sum, value) => sum + value * value, 0);
+      case "STDEV": case "STDEVP": case "VAR": case "VARP": {
+        if (!values.length || ((name === "STDEV" || name === "VAR") && values.length < 2)) throw new Error("#DIV/0!");
+        const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+        const divisor = name === "STDEV" || name === "VAR" ? values.length - 1 : values.length;
+        const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / divisor;
+        return name === "STDEV" || name === "STDEVP" ? Math.sqrt(variance) : variance;
+      }
+      case "LARGE": case "SMALL": {
+        if (values.length < 2 || !Number.isInteger(values[values.length - 1]) || values[values.length - 1] < 1 || values[values.length - 1] >= values.length) throw new Error("#NUM!");
+        const rank = values.pop()!;
+        const sorted = [...values].sort((a, b) => name === "LARGE" ? b - a : a - b);
+        return sorted[rank - 1];
+      }
+      case "GEOMEAN": {
+        if (!values.length || values.some((value) => value <= 0)) throw new Error("#NUM!");
+        return Math.exp(values.reduce((sum, value) => sum + Math.log(value), 0) / values.length);
+      }
+      case "HARMEAN": {
+        if (!values.length || values.some((value) => value <= 0)) throw new Error("#NUM!");
+        return values.length / values.reduce((sum, value) => sum + 1 / value, 0);
+      }
       default: throw new Error("#NAME?");
     }
   }
@@ -176,7 +204,8 @@ class FormulaParser {
 export function evaluateCell(
   address: string,
   cells: CellMap,
-  stack: Set<string> = new Set()
+  stack: Set<string> = new Set(),
+  options: FormulaOptions = {}
 ): string {
   const key = address.toUpperCase();
   const raw = cells[key] ?? "";
@@ -187,13 +216,13 @@ export function evaluateCell(
   try {
     const tokens = tokenize(raw.slice(1));
     const parser = new FormulaParser(tokens, (reference) => {
-      const result = evaluateCell(reference, cells, nextStack);
+      const result = evaluateCell(reference, cells, nextStack, options);
       if (result.startsWith("#")) throw new Error(result);
       if (result.trim() === "") return 0;
       const number = Number(result);
       if (!Number.isFinite(number)) throw new Error("#VALUE!");
       return number;
-    });
+    }, options);
     const value = parser.parse();
     return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(10)));
   } catch (error) {

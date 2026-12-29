@@ -3,6 +3,9 @@ import type { KeyboardEvent } from "react";
 import { cellAddress, evaluateCell, type CellMap } from "./formula";
 import { createDocx } from "./docxExport";
 import FileManager from "./FileManager";
+import AuthScreen from "./AuthScreen";
+import PremiumScreen from "./PremiumScreen";
+import { getAccountSession, hasActiveUltraPlus } from "./premium";
 
 type CellStyle = { bold?: boolean; italic?: boolean; color?: string; background?: string; align?: "left" | "center" | "right"; format?: "general" | "number" | "currency" | "percent" };
 type Sheet = { id: string; name: string; cells: CellMap; styles?: Record<string, CellStyle>; rowCount?: number; columnCount?: number };
@@ -132,8 +135,12 @@ export default function App() {
   const activeDocumentFile = documentFiles.find((file) => file.id === activeDocumentId) ?? documentFiles[0];
   const office = useMemo<OfficeDocument>(() => ({ title: activeDocumentFile.title, body: activeDocumentFile.body }), [activeDocumentFile]);
   const setOffice = (update: OfficeDocument | ((current: OfficeDocument) => OfficeDocument)) => setDocumentFiles((current) => current.map((file) => file.id === activeDocumentFile.id ? { ...file, ...(typeof update === "function" ? update({ title: file.title, body: file.body }) : update), updatedAt: Date.now() } : file));
-  const [view, setView] = useState<"sheets" | "office" | "notes" | "files">("sheets");
+  const [view, setView] = useState<"sheets" | "office" | "notes" | "files" | "premium">("sheets");
+  const [premiumActive, setPremiumActive] = useState(false);
+  const [premiumLoading, setPremiumLoading] = useState(true);
   const [readOnly, setReadOnly] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [accountEmail, setAccountEmail] = useState("");
   const [selected, setSelected] = useState("A1");
   const [editing, setEditing] = useState(false);
   const [formulaEditing, setFormulaEditing] = useState(false);
@@ -156,9 +163,22 @@ export default function App() {
   const linkedFiles = useMemo(() => [...workbookFiles.map((file) => ({ id: file.id, name: file.name, kind: "spreadsheet" as const, updatedAt: file.updatedAt })), ...documentFiles.map((file) => ({ id: file.id, name: file.title || "Untitled document", kind: "document" as const, updatedAt: file.updatedAt })), ...notes.map((note) => ({ id: note.id, name: note.title || "Untitled note", kind: "note" as const, updatedAt: note.updatedAt }))], [workbookFiles, documentFiles, notes]);
   const displayed = useMemo(() => {
     const result: Record<string, string> = {};
-    for (const address of Object.keys(cells)) result[address] = evaluateCell(address, cells);
+    for (const address of Object.keys(cells)) result[address] = evaluateCell(address, cells, new Set(), { ultraPlus: premiumActive });
     return result;
-  }, [cells]);
+  }, [cells, premiumActive]);
+
+  const premiumAnalysis = useMemo(() => {
+    const numbers = Object.values(displayed)
+      .filter((value) => value.trim() !== "" && Number.isFinite(Number(value)))
+      .map(Number);
+    const sorted = [...numbers].sort((left, right) => left - right);
+    const sum = numbers.reduce((total, value) => total + value, 0);
+    const average = numbers.length ? sum / numbers.length : 0;
+    const middle = Math.floor(sorted.length / 2);
+    const median = sorted.length === 0 ? 0 : sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+    const variance = numbers.length ? numbers.reduce((total, value) => total + (value - average) ** 2, 0) / numbers.length : 0;
+    return { numericCells: numbers.length, sum, average, median, minimum: sorted[0] ?? 0, maximum: sorted[sorted.length - 1] ?? 0, standardDeviation: Math.sqrt(variance) };
+  }, [displayed]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -182,6 +202,20 @@ export default function App() {
     }).catch(() => { /* Font storage may be unavailable in private browsing. */ });
   }, []);
   useEffect(() => { if (view === "notes" && noteEditorRef.current) noteEditorRef.current.innerHTML = activeNote?.body ?? ""; }, [view, activeNoteId]);
+
+  const refreshPremium = async () => {
+    setPremiumLoading(true);
+    try {
+      const session = await getAccountSession();
+      if (session?.authenticated === true && session.user?.email) setAccountEmail(session.user.email);
+      setPremiumActive(hasActiveUltraPlus(session));
+    } catch {
+      setPremiumActive(false);
+    } finally {
+      setPremiumLoading(false);
+    }
+  };
+  useEffect(() => { void refreshPremium(); }, []);
 
   const updateSelectedStyle = (patch: Partial<CellStyle>) => setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, styles: { ...(sheet.styles ?? {}), [selected]: { ...(sheet.styles?.[selected] ?? {}), ...patch } } } : sheet) }));
   const selectedStyle = activeSheet.styles?.[selected] ?? {};
@@ -401,6 +435,8 @@ export default function App() {
     setNotes((current) => current.map((note) => note.id === activeNoteId ? { ...note, ...patch, updatedAt: Date.now() } : note));
   };
 
+  if (authOpen) return <AuthScreen onClose={() => setAuthOpen(false)} onAuthenticated={(email) => { setAccountEmail(email); setAuthOpen(false); void refreshPremium(); }} />;
+
   return (
     <main className={readOnly ? "app-shell read-only-mode" : "app-shell"}>
       <header className="topbar">
@@ -411,8 +447,10 @@ export default function App() {
           <button className={view === "office" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("office")}>Office</button>
           <button className={view === "notes" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("notes")}>Notes 📝</button>
           <button className={view === "files" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("files")}>Files</button>
+          <button className={view === "premium" ? "nav-tab nav-active premium-nav-tab" : "nav-tab premium-nav-tab"} onClick={() => setView("premium")}>ULTRA PLUS</button>
         </nav>
         <div className="top-actions">
+          <button className="toolbar-button" onClick={() => setAuthOpen(true)}>{accountEmail || "Sign in"}</button>
           {view !== "files" && <button className="toolbar-button" onClick={() => setReadOnly((value) => !value)}>{readOnly ? "Enable editing" : "Read only"}</button>}
           {view === "sheets" && <><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button" onClick={exportCsv}>Export CSV</button><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
         </div>
@@ -443,6 +481,7 @@ export default function App() {
             <p><strong>Statistics:</strong> SUM, AVERAGE, MIN, MAX, MEDIAN, PRODUCT.</p>
             <p><strong>Examples:</strong> <code>=SUM(B2:B10)</code> · <code>=ROUND(A1,2)</code> · <code>=POWER(2,3)</code> · <code>=MEDIAN(4,8,10)</code></p>
             <p>Use cell references such as <code>=A1+B2</code> and parentheses to control calculation order.</p>
+            <p><strong>ULTRA PLUS:</strong> COUNT, SUMSQ, STDEV, STDEVP, VAR, VARP, LARGE, SMALL, GEOMEAN and HARMEAN. These functions require an active, server-verified subscription.</p>
           </div>
         </details>
         <section className="sheet-panel" aria-label="Spreadsheet grid"><div className="grid-scroll"><table className="sheet-grid">
@@ -516,6 +555,7 @@ export default function App() {
             <div ref={noteEditorRef} className="document-editor rich-document-editor note-rich-editor" contentEditable={!readOnly} suppressContentEditableWarning role="textbox" aria-label="Note content" aria-multiline="true" data-placeholder="Write your note..." onInput={saveNoteContent} onMouseUp={() => captureEditorSelection(noteEditorRef.current)} onKeyUp={() => captureEditorSelection(noteEditorRef.current)} onBlur={() => captureEditorSelection(noteEditorRef.current)} /><button className="delete-note" onClick={() => { setNotes((current) => current.filter((note) => note.id !== activeNoteId)); setActiveNoteId(null); }}>Delete note</button></> : <p className="empty-notes">Select a note or create a new one.</p>}</div>
         </div>
       </section></fieldset>}
+      {view === "premium" && <PremiumScreen active={premiumActive} loading={premiumLoading} accountEmail={accountEmail} analysis={premiumAnalysis} onSignIn={() => setAuthOpen(true)} onRefresh={() => { void refreshPremium(); }} />}
       {view === "files" && <FileManager linkedFiles={linkedFiles} onOpenLinked={(file, mode) => { setReadOnly(mode === "view"); if (file.kind === "spreadsheet") { setActiveWorkbookId(file.id); setView("sheets"); } else if (file.kind === "document") { setActiveDocumentId(file.id); setView("office"); } else { setActiveNoteId(file.id); setView("notes"); } }} onRenameLinked={(file, name) => { if (file.kind === "spreadsheet") setWorkbookFiles((current) => current.map((item) => item.id === file.id ? { ...item, name, updatedAt: Date.now() } : item)); else if (file.kind === "document") setDocumentFiles((current) => current.map((item) => item.id === file.id ? { ...item, title: name, updatedAt: Date.now() } : item)); else setNotes((current) => current.map((note) => note.id === file.id ? { ...note, title: name, updatedAt: Date.now() } : note)); }} onDeleteLinked={(file) => { if (file.kind === "spreadsheet") { const remaining = workbookFiles.filter((item) => item.id !== file.id); const next = remaining.length ? remaining : [{ id: crypto.randomUUID(), name: "Untitled workbook", workbook: emptyWorkbook(), updatedAt: Date.now() }]; setWorkbookFiles(next); if (activeWorkbookId === file.id) setActiveWorkbookId(next[0].id); setSelected("A1"); } else if (file.kind === "document") { const remaining = documentFiles.filter((item) => item.id !== file.id); const next = remaining.length ? remaining : [{ id: crypto.randomUUID(), title: "Untitled document", body: "", updatedAt: Date.now() }]; setDocumentFiles(next); if (activeDocumentId === file.id) setActiveDocumentId(next[0].id); } else { setNotes((current) => current.filter((note) => note.id !== file.id)); if (activeNoteId === file.id) setActiveNoteId(null); } }} onDuplicateLinked={(file) => { if (file.kind === "spreadsheet") { const original = workbookFiles.find((item) => item.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), name: original.name + " copy", workbook: (() => { const sheets = original.workbook.sheets.map((sheet) => ({ ...sheet, id: crypto.randomUUID(), cells: { ...sheet.cells }, styles: { ...(sheet.styles ?? {}) } })); return { ...original.workbook, sheets, activeSheetId: sheets[0].id }; })(), updatedAt: Date.now() }; setWorkbookFiles((current) => [...current, copy]); return copy.id; } } else if (file.kind === "document") { const original = documentFiles.find((item) => item.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), title: original.title + " copy", updatedAt: Date.now() }; setDocumentFiles((current) => [...current, copy]); return copy.id; } } else { const original = notes.find((note) => note.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), title: original.title + " copy", updatedAt: Date.now() }; setNotes((current) => [copy, ...current]); return copy.id; } } return undefined; }} onCreateSpreadsheet={() => { setReadOnly(false); const file = { id: crypto.randomUUID(), name: "Untitled workbook", workbook: emptyWorkbook(), updatedAt: Date.now() }; setWorkbookFiles((current) => [...current, file]); setActiveWorkbookId(file.id); setView("sheets"); }} onCreateDocument={() => { setReadOnly(false); const file = { id: crypto.randomUUID(), title: "Untitled document", body: "", updatedAt: Date.now() }; setDocumentFiles((current) => [...current, file]); setActiveDocumentId(file.id); setView("office"); }} onCreateNote={() => { setReadOnly(false); const note = { id: crypto.randomUUID(), title: "New note", body: "", updatedAt: Date.now() }; setNotes((current) => [note, ...current]); setActiveNoteId(note.id); setView("notes"); }} onImportSpreadsheet={(file, mode) => { setReadOnly(mode === "view"); const workbookFile = { id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, "") || "Imported workbook", workbook: emptyWorkbook(), updatedAt: Date.now() }; setWorkbookFiles((current) => [...current, workbookFile]); setActiveWorkbookId(workbookFile.id); void importXlsx(file, workbookFile.id, true); setView("sheets"); }} onImportDocument={(file, mode) => { setReadOnly(mode === "view"); void importDocument(file); }} />}
     </main>
   );
