@@ -27,3 +27,5 @@ The session-start ad slot is disabled unless written provider approval is record
 
 ## Container deployment
 Build from the repository root with `docker build -f backend/Dockerfile -t infinity-sheets-api backend`. Supply the required environment variables through the hosting platform's secret manager; never bake them into the image. Apply the database migration once using a controlled release job: `docker run --rm --env-file backend/.env infinity-sheets-api node src/migrate.mjs`. Then deploy the API container behind an HTTPS reverse proxy and set APP_ORIGIN to the exact frontend origin. Configure health checks against `/api/health`, database backups, monitoring, and rollback before accepting users.
+
+Production browser sessions use secure cross-origin cookies and CORS credentials. Host the frontend and API on the same registrable site (for example, app.example.com and api.example.com), or reverse-proxy the API under the frontend site. Do not rely on third-party cookies from a GitHub Pages origin for production authentication; browser privacy controls may block them.
