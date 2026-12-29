@@ -71,7 +71,7 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
         FLW_SECRET_KEY: "test-flutterwave-secret",
         FLW_SECRET_HASH: "test-flutterwave-webhook-secret",
         FLW_REDIRECT_URL: base + "/billing/return",
-        NODE_OPTIONS: "--import=./test/mock-flutterwave.mjs",
+        NODE_OPTIONS: "--import=./test-support/mock-flutterwave.mjs",
         USDT_REVIEWER_EMAILS: reviewerEmail,
         USDT_NETWORKS_JSON: JSON.stringify([network]),
       },
