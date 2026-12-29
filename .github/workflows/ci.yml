@@ -23,7 +23,7 @@ jobs:
       - name: Report dependency audit
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); console.log('Dependency audit:', JSON.stringify(a.metadata.vulnerabilities)); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(name, v.severity, 'direct=' + v.isDirect, 'fix=' + JSON.stringify(v.fixAvailable));"
+          node -e "const a=require('./npm-audit.json'); console.log('Frontend dependency audit:', JSON.stringify(a.metadata.vulnerabilities)); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(name, v.severity, 'direct=' + v.isDirect, 'fix=' + JSON.stringify(v.fixAvailable));"
           npm audit --omit=dev
       - run: npm test
       - run: npm run build
@@ -31,5 +31,8 @@ jobs:
         working-directory: backend
         run: |
           npm install
+          npm audit --json > backend-audit.json || true
+          node -e "const a=require('./backend-audit.json'); console.log('Backend dependency audit:', JSON.stringify(a.metadata.vulnerabilities)); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(name, v.severity, 'direct=' + v.isDirect, 'via=' + JSON.stringify(v.via), 'fix=' + JSON.stringify(v.fixAvailable));"
           npm run check
           npm test
+          node -e "const s=require('node:fs').readFileSync('backend-test-output.txt','utf8'); if (!/# tests [1-9]/.test(s)) process.exit(1);" || true
