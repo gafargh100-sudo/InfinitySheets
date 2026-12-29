@@ -158,6 +158,11 @@ class FormulaParser {
       case "EXP": if (values.length !== 1) throw new Error("#VALUE!"); { const result = Math.exp(values[0]); if (!Number.isFinite(result)) throw new Error("#NUM!"); return result; }
       case "LN": if (values.length !== 1 || values[0] <= 0) throw new Error("#NUM!"); return Math.log(values[0]);
       case "LOG10": if (values.length !== 1 || values[0] <= 0) throw new Error("#NUM!"); return Math.log10(values[0]);
+      case "MEDIAN": if (!values.length) return 0; { const sorted = [...values].sort((a, b) => a - b); const middle = Math.floor(sorted.length / 2); return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2; }
+      case "ROUNDUP": if (values.length < 1 || values.length > 2) throw new Error("#VALUE!"); { const factor = 10 ** Math.max(-10, Math.min(10, values[1] ?? 0)); return Math.sign(values[0]) * Math.ceil(Math.abs(values[0] * factor)) / factor; }
+      case "ROUNDDOWN": if (values.length < 1 || values.length > 2) throw new Error("#VALUE!"); { const factor = 10 ** Math.max(-10, Math.min(10, values[1] ?? 0)); return Math.sign(values[0]) * Math.floor(Math.abs(values[0] * factor)) / factor; }
+      case "CEILING": if (values.length !== 2 || values[1] <= 0) throw new Error("#NUM!"); return Math.ceil(values[0] / values[1]) * values[1];
+      case "FLOOR": if (values.length !== 2 || values[1] <= 0) throw new Error("#NUM!"); return Math.floor(values[0] / values[1]) * values[1];
       default: throw new Error("#NAME?");
     }
   }
