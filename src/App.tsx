@@ -225,8 +225,8 @@ export default function App() {
 
   const enableCloudSync = (key: Uint8Array, backup: Pick<VaultBackup, "keyEnvelope" | "recoveryEnvelope">, snapshot?: WorkspaceSnapshot) => {
     if (snapshot) {
-      if (snapshot.workbookFiles.length) setWorkbookFiles(snapshot.workbookFiles as WorkbookFile[]);
-      if (snapshot.documentFiles.length) setDocumentFiles(snapshot.documentFiles as DocumentFile[]);
+      setWorkbookFiles(snapshot.workbookFiles as WorkbookFile[]);
+      setDocumentFiles(snapshot.documentFiles as DocumentFile[]);
       setNotes(snapshot.notes as Note[]);
       if (snapshot.activeWorkbookId) setActiveWorkbookId(snapshot.activeWorkbookId);
       if (snapshot.activeDocumentId) setActiveDocumentId(snapshot.activeDocumentId);
