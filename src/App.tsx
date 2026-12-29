@@ -208,7 +208,7 @@ export default function App() {
     setPremiumLoading(true);
     try {
       const session = await getAccountSession();
-      if (session?.authenticated === true && session.user?.email) setAccountEmail(session.user.email);
+      if (session?.authenticated === true && (session.account?.email || session.user?.email)) setAccountEmail(session.account?.email || session.user?.email || "");
       setPremiumActive(hasActiveUltraPlus(session));
     } catch {
       setPremiumActive(false);
