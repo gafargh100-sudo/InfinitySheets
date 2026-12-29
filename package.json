@@ -15,7 +15,7 @@
     "react-dom": "^19.1.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "docx": "^9.5.1",
-    "libsodium-wrappers-sumo": "0.7.15"
+    "libsodium-wrappers-sumo": "^0.7.15"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

@@ -14,7 +14,7 @@ const required = ["DATABASE_URL", "APP_ORIGIN", "SESSION_SECRET", "OTP_SECRET", 
 const missing = required.filter((key) => !process.env[key]);
 if (production && missing.length) throw new Error(`Missing required production configuration: ${missing.join(", ")}`);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === "disable" ? false : { rejectUnauthorized: true }, max: 10, idleTimeoutMillis: 30000 });
-const mailer = process.env.MAIL_HOST ? nodemailer.createTransport({ host: process.env.MAIL_HOST, port: Number(process.env.MAIL_PORT || 587), secure: process.env.MAIL_SECURE === "true", requireTLS: true, tls: { minVersion: "TLSv1.2" }, auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASSWORD } }) : null;
+const mailer = process.env.MAIL_HOST ? nodemailer.createTransport({ host: process.env.MAIL_HOST, port: Number(process.env.MAIL_PORT || 587), secure: process.env.MAIL_SECURE === "true", auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASSWORD } }) : null;
 const appOrigin = process.env.APP_ORIGIN || "http://localhost:5173";
 const cookieSecure = production;
 const sessionDays = 30;
@@ -25,8 +25,7 @@ const allowedPlans = ["free", "ultra", "ultra_plus"];
 
 app.disable("x-powered-by");
 app.set("trust proxy", production ? 1 : false);
-app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, crossOriginEmbedderPolicy: false, referrerPolicy: { policy: "strict-origin-when-cross-origin" } }));
-app.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, referrerPolicy: { policy: "strict-origin-when-cross-origin" } }));
 app.use(express.json({ limit: "20mb", type: "application/json" }));
 app.use((req, res, next) => {
   const origin = req.get("origin");
@@ -35,21 +34,8 @@ app.use((req, res, next) => {
   if (req.method === "OPTIONS") { res.set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS"); res.set("Access-Control-Allow-Headers", "Content-Type,X-CSRF-Token"); return res.sendStatus(204); }
   next();
 });
-class PostgresRateLimitStore {
-  constructor(database, prefix) { this.database = database; this.prefix = prefix; this.windowMs = 60_000; }
-  init(options) { this.windowMs = options.windowMs; }
-  async increment(key) {
-    const result = await this.database.query(
-      "INSERT INTO api_rate_limits(key,hits,reset_at) VALUES($1,1,now()+($2 * interval '1 millisecond')) ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN api_rate_limits.reset_at<=now() THEN 1 ELSE api_rate_limits.hits+1 END, reset_at=CASE WHEN api_rate_limits.reset_at<=now() THEN now()+($2 * interval '1 millisecond') ELSE api_rate_limits.reset_at END RETURNING hits,reset_at",
-      [this.prefix + key, this.windowMs]
-    );
-    return { totalHits: result.rows[0].hits, resetTime: new Date(result.rows[0].reset_at) };
-  }
-  async decrement(key) { await this.database.query("UPDATE api_rate_limits SET hits=GREATEST(0,hits-1) WHERE key=$1", [this.prefix + key]); }
-  async resetKey(key) { await this.database.query("DELETE FROM api_rate_limits WHERE key=$1", [this.prefix + key]); }
-}
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, store: new PostgresRateLimitStore(pool, "auth:") });
-const apiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, store: new PostgresRateLimitStore(pool, "api:") });
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false });
+const apiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false });
 app.use("/api", apiLimiter);
 
 function sessionCookie(res, token, csrf) {

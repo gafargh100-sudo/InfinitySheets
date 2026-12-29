@@ -9,10 +9,10 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const b64 = (bytes: Uint8Array) => sodium.to_base64(bytes, sodium.base64_variants.URLSAFE_NO_PADDING);
 const unb64 = (value: string) => sodium.from_base64(value, sodium.base64_variants.URLSAFE_NO_PADDING);
-const opsLimit = sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE;
-const memLimit = sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE;
+let opsLimit = 0;
+let memLimit = 0;
 
-async function ready() { await sodium.ready; }
+async function ready() { await sodium.ready; opsLimit = sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE; memLimit = sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE; }
 async function derive(secret: string, salt: Uint8Array, ops = opsLimit, memory = memLimit) {
   if (secret.length < 12) throw new Error("Use an encryption passphrase of at least 12 characters.");
   return sodium.crypto_pwhash(32, secret, salt, ops, memory, sodium.crypto_pwhash_ALG_ARGON2ID13);
