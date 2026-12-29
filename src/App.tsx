@@ -3,7 +3,8 @@ import type { KeyboardEvent } from "react";
 import { cellAddress, evaluateCell, type CellMap } from "./formula";
 import { createDocx } from "./docxExport";
 
-type Sheet = { id: string; name: string; cells: CellMap; rowCount?: number; columnCount?: number };
+type CellStyle = { bold?: boolean; italic?: boolean; color?: string; background?: string; align?: "left" | "center" | "right"; format?: "general" | "number" | "currency" | "percent" };
+type Sheet = { id: string; name: string; cells: CellMap; styles?: Record<string, CellStyle>; rowCount?: number; columnCount?: number };
 type Workbook = { sheets: Sheet[]; activeSheetId: string };
 type Note = { id: string; title: string; body: string; updatedAt: number };
 type OfficeDocument = { title: string; body: string };
@@ -15,6 +16,7 @@ const DEFAULT_ROWS = 40;
 const DEFAULT_COLUMNS = 18;
 const MAX_ROWS = 500;
 const MAX_COLUMNS = 100;
+const formatCellValue = (value: string, format?: CellStyle["format"]) => { if (!value || value.startsWith("#") || format === "general") return value; const number = Number(value); if (!Number.isFinite(number)) return value; if (format === "currency") return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(number); if (format === "percent") return new Intl.NumberFormat("en-NG", { style: "percent", maximumFractionDigits: 2 }).format(number); if (format === "number") return new Intl.NumberFormat("en-NG", { maximumFractionDigits: 2 }).format(number); return value; };
 const columnName = (index: number) => {
   let n = index + 1;
   let label = "";
@@ -136,6 +138,8 @@ export default function App() {
     }).catch(() => { /* Font storage may be unavailable in private browsing. */ });
   }, []);\n  useEffect(() => { if (view === "notes" && noteEditorRef.current) noteEditorRef.current.innerHTML = activeNote?.body ?? ""; }, [view, activeNoteId]);
 
+  const updateSelectedStyle = (patch: Partial<CellStyle>) => setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, styles: { ...(sheet.styles ?? {}), [selected]: { ...(sheet.styles?.[selected] ?? {}), ...patch } } } : sheet) }));
+  const selectedStyle = activeSheet.styles?.[selected] ?? {};
   const updateCell = (address: string, value: string) => {
     setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, cells: { ...sheet.cells, [address]: value } } : sheet) }));
   };
@@ -363,6 +367,15 @@ export default function App() {
             onBlur={() => { if (formulaEditing) { updateCell(selected, draft); setFormulaEditing(false); } }}
             onKeyDown={(event) => { if (event.key === "Enter") { updateCell(selected, draft); setFormulaEditing(false); } if (event.key === "Escape") setFormulaEditing(false); }} />
         </section>
+        <div className="cell-format-toolbar" role="toolbar" aria-label="Cell formatting">
+          <button className={selectedStyle.bold ? "format-active" : ""} onClick={() => updateSelectedStyle({ bold: !selectedStyle.bold })} aria-label="Bold"><strong>B</strong></button>
+          <button className={selectedStyle.italic ? "format-active" : ""} onClick={() => updateSelectedStyle({ italic: !selectedStyle.italic })} aria-label="Italic"><em>I</em></button>
+          <label>Text <input type="color" aria-label="Cell text colour" value={selectedStyle.color ?? "#28344a"} onChange={(event) => updateSelectedStyle({ color: event.target.value })} /></label>
+          <label>Fill <input type="color" aria-label="Cell background colour" value={selectedStyle.background ?? "#ffffff"} onChange={(event) => updateSelectedStyle({ background: event.target.value })} /></label>
+          <select aria-label="Cell alignment" value={selectedStyle.align ?? "left"} onChange={(event) => updateSelectedStyle({ align: event.target.value as CellStyle["align"] })}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
+          <select aria-label="Number format" value={selectedStyle.format ?? "general"} onChange={(event) => updateSelectedStyle({ format: event.target.value as CellStyle["format"] })}><option value="general">General</option><option value="number">Number</option><option value="currency">Currency (₦)</option><option value="percent">Percent</option></select>
+          <button onClick={() => updateSelectedStyle({})}>Clear style</button>
+        </div>>
         <details className="formula-guide">
           <summary>Formula guide · supported functions</summary>
           <div className="formula-guide-content">
@@ -376,11 +389,11 @@ export default function App() {
           <thead><tr><th className="corner-cell" />{Array.from({ length: columnCount }, (_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
           <tbody>{Array.from({ length: rowCount }, (_, r) => <tr key={r}><th className="row-heading">{r + 1}</th>
             {Array.from({ length: columnCount }, (_, c) => { const address = cellAddress(r, c); const isSelected = selected === address;
-              return <td key={address} className={isSelected ? "selected-cell" : ""} onClick={() => { setSelected(address); setEditing(false); }}
+              return <td key={address} style={{ fontWeight: activeSheet.styles?.[address]?.bold ? 700 : undefined, fontStyle: activeSheet.styles?.[address]?.italic ? "italic" : undefined, color: activeSheet.styles?.[address]?.color, backgroundColor: activeSheet.styles?.[address]?.background, textAlign: activeSheet.styles?.[address]?.align }} className={isSelected ? "selected-cell" : ""} onClick={() => { setSelected(address); setEditing(false); }}
                 onDoubleClick={() => beginEdit(address)} tabIndex={isSelected ? 0 : -1} onKeyDown={(event) => handleCellKey(event, address)}>
                 {isSelected && editing ? <input ref={inputRef} className="cell-editor" value={draft} onChange={(event) => setDraft(event.target.value)}
                   onBlur={commitEdit} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitEdit(); moveSelection(1, 0); } if (event.key === "Escape") { event.preventDefault(); setEditing(false); } event.stopPropagation(); }} />
-                  : <span>{displayed[address] ?? ""}</span>}
+                  : <span>{formatCellValue(displayed[address] ?? "", activeSheet.styles?.[address]?.format)}</span>}
               </td>;
             })}</tr>)}</tbody>
         </table></div>
