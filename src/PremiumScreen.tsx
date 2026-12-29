@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 type PremiumScreenProps = {
   active: boolean;
   loading: boolean;
