@@ -80,7 +80,7 @@ export default function App() {
   }, [workbook]);
   useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
   useEffect(() => { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }, [notes]);
-  useEffect(() => { localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [office]);
+  useEffect(() => { localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [office]);\n  useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);
 
   const updateCell = (address: string, value: string) => {
     setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, cells: { ...sheet.cells, [address]: value } } : sheet) }));
