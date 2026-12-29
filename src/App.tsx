@@ -2,46 +2,69 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { cellAddress, evaluateCell, type CellMap } from "./formula";
 
-type Sheet = { id: string; name: string; cells: CellMap };
+type Sheet = { id: string; name: string; cells: CellMap; rowCount?: number; columnCount?: number };
 type Workbook = { sheets: Sheet[]; activeSheetId: string };
+type Note = { id: string; title: string; body: string; updatedAt: number };
+type OfficeDocument = { title: string; body: string };
 
 const STORAGE_KEY = "infinity-sheets-workbook-v1";
-const ROWS = 40;
-const COLUMNS = 18;
+const NOTES_KEY = "infinity-sheets-notes-v1";
+const OFFICE_KEY = "infinity-sheets-office-v1";
+const DEFAULT_ROWS = 40;
+const DEFAULT_COLUMNS = 18;
+const MAX_ROWS = 500;
+const MAX_COLUMNS = 100;
 const columnName = (index: number) => {
   let n = index + 1;
   let label = "";
   while (n) { n--; label = String.fromCharCode(65 + n % 26) + label; n = Math.floor(n / 26); }
   return label;
 };
-const newSheet = (name: string): Sheet => ({ id: crypto.randomUUID(), name, cells: {} });
+const newSheet = (name: string): Sheet => ({ id: crypto.randomUUID(), name, cells: {}, rowCount: DEFAULT_ROWS, columnCount: DEFAULT_COLUMNS });
 const initialWorkbook = (): Workbook => {
   const sheet = newSheet("Sheet1");
   sheet.cells = { A1: "INFINITY SHEETS", A2: "Enter values or formulas. Try =SUM(B2:B5)", A4: "Item", B4: "Amount", A5: "Example", B5: "10", A6: "Formula", B6: "=B5*2" };
   return { sheets: [sheet], activeSheetId: sheet.id };
 };
-
 function loadWorkbook(): Workbook {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved) as Workbook;
-      if (Array.isArray(parsed.sheets) && parsed.sheets.length) return parsed;
+      if (Array.isArray(parsed.sheets) && parsed.sheets.length) {
+        parsed.sheets = parsed.sheets.map((sheet) => ({ ...sheet, rowCount: Math.max(DEFAULT_ROWS, Math.min(MAX_ROWS, sheet.rowCount ?? DEFAULT_ROWS)), columnCount: Math.max(DEFAULT_COLUMNS, Math.min(MAX_COLUMNS, sheet.columnCount ?? DEFAULT_COLUMNS)) }));
+        return parsed;
+      }
     }
   } catch { /* Start with a clean workbook if stored data is invalid. */ }
   return initialWorkbook();
 }
+const loadNotes = (): Note[] => {
+  try { const value = JSON.parse(localStorage.getItem(NOTES_KEY) ?? "[]"); return Array.isArray(value) ? value : []; }
+  catch { return []; }
+};
+const loadOffice = (): OfficeDocument => {
+  try { return JSON.parse(localStorage.getItem(OFFICE_KEY) ?? "null") ?? { title: "Untitled document", body: "" }; }
+  catch { return { title: "Untitled document", body: "" }; }
+};
 
 export default function App() {
   const [workbook, setWorkbook] = useState<Workbook>(loadWorkbook);
+  const [view, setView] = useState<"sheets" | "office" | "notes">("sheets");
   const [selected, setSelected] = useState("A1");
   const [editing, setEditing] = useState(false);
   const [formulaEditing, setFormulaEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [savedAt, setSavedAt] = useState("Saved locally");
+  const [notes, setNotes] = useState<Note[]>(loadNotes);
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [office, setOffice] = useState<OfficeDocument>(loadOffice);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeSheet = workbook.sheets.find((sheet) => sheet.id === workbook.activeSheetId) ?? workbook.sheets[0];
   const cells = activeSheet.cells;
+  const rowCount = activeSheet.rowCount ?? DEFAULT_ROWS;
+  const columnCount = activeSheet.columnCount ?? DEFAULT_COLUMNS;
+  const activeNote = notes.find((note) => note.id === activeNoteId) ?? null;
   const displayed = useMemo(() => {
     const result: Record<string, string> = {};
     for (const address of Object.keys(cells)) result[address] = evaluateCell(address, cells);
@@ -50,101 +73,79 @@ export default function App() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(workbook));
-        setSavedAt("Saved locally");
-      } catch {
-        setSavedAt("Storage unavailable");
-      }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(workbook)); setSavedAt("Saved locally"); }
+      catch { setSavedAt("Storage unavailable"); }
     }, 250);
     return () => window.clearTimeout(timer);
   }, [workbook]);
-
-  useEffect(() => {
-    if (editing) inputRef.current?.focus();
-  }, [editing]);
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+  useEffect(() => { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }, [notes]);
+  useEffect(() => { localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [office]);
 
   const updateCell = (address: string, value: string) => {
-    setWorkbook((current) => ({
-      ...current,
-      sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId
-        ? { ...sheet, cells: { ...sheet.cells, [address]: value } }
-        : sheet)
-    }));
+    setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, cells: { ...sheet.cells, [address]: value } } : sheet) }));
   };
-
-  const beginEdit = (address = selected) => {
-    setSelected(address);
-    setFormulaEditing(false);
-    setDraft(cells[address] ?? "");
-    setEditing(true);
-  };
-
-  const commitEdit = () => {
-    updateCell(selected, draft);
-    setEditing(false);
-  };
-
+  const beginEdit = (address = selected) => { setSelected(address); setFormulaEditing(false); setDraft(cells[address] ?? ""); setEditing(true); };
+  const commitEdit = () => { updateCell(selected, draft); setEditing(false); };
   const moveSelection = (rowDelta: number, colDelta: number) => {
     const match = /^([A-Z]+)(\d+)$/.exec(selected);
     if (!match) return;
     let col = 0;
     for (const char of match[1]) col = col * 26 + char.charCodeAt(0) - 64;
     const row = Number(match[2]);
-    const nextCol = Math.max(1, Math.min(COLUMNS, col + colDelta));
-    const nextRow = Math.max(1, Math.min(ROWS, row + rowDelta));
+    const nextCol = Math.max(1, Math.min(columnCount, col + colDelta));
+    const nextRow = Math.max(1, Math.min(rowCount, row + rowDelta));
     setSelected(columnName(nextCol - 1) + nextRow);
   };
-
   const addSheet = () => {
     const sheet = newSheet(`Sheet${workbook.sheets.length + 1}`);
     setWorkbook((current) => ({ sheets: [...current.sheets, sheet], activeSheetId: sheet.id }));
     setSelected("A1");
   };
+  const addRows = () => setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, rowCount: Math.min(MAX_ROWS, (sheet.rowCount ?? DEFAULT_ROWS) + 10) } : sheet) }));
+  const addColumns = () => setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, columnCount: Math.min(MAX_COLUMNS, (sheet.columnCount ?? DEFAULT_COLUMNS) + 5) } : sheet) }));
 
   const exportXlsx = async () => {
     const XLSX = await import("xlsx");
     const book = XLSX.utils.book_new();
     workbook.sheets.forEach((sheet) => {
       const rows: Array<Array<string | { f: string }>> = [];
-      for (let r = 0; r < ROWS; r++) {
-        rows.push(Array.from({ length: COLUMNS }, (_, c) => {
-          const raw = sheet.cells[cellAddress(r, c)] ?? "";
-          return raw.startsWith("=") ? { f: raw.slice(1) } : raw;
-        }));
-      }
+      const count = sheet.rowCount ?? DEFAULT_ROWS;
+      const columns = sheet.columnCount ?? DEFAULT_COLUMNS;
+      for (let r = 0; r < count; r++) rows.push(Array.from({ length: columns }, (_, c) => {
+        const raw = sheet.cells[cellAddress(r, c)] ?? "";
+        return raw.startsWith("=") ? { f: raw.slice(1) } : raw;
+      }));
       XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), sheet.name.slice(0, 31));
     });
     XLSX.writeFile(book, "infinity-sheets.xlsx");
   };
-
   const importXlsx = async (file?: File) => {
     if (!file) return;
     const XLSX = await import("xlsx");
-    const data = await file.arrayBuffer();
-    const book = XLSX.read(data, { type: "array" });
+    const book = XLSX.read(await file.arrayBuffer(), { type: "array" });
     const importedSheets: Sheet[] = book.SheetNames.map((sheetName) => {
       const worksheet = book.Sheets[sheetName];
       const imported: CellMap = {};
+      let rows = DEFAULT_ROWS, columns = DEFAULT_COLUMNS;
       if (worksheet?.["!ref"]) {
         const range = XLSX.utils.decode_range(worksheet["!ref"]);
-        for (let r = range.s.r; r <= Math.min(range.e.r, 499); r++) {
-          for (let c = range.s.c; c <= Math.min(range.e.c, 99); c++) {
-            const address = XLSX.utils.encode_cell({ r, c });
-            const cell = worksheet[address];
-            if (!cell) continue;
-            if (cell.f) imported[address] = "=" + cell.f;
-            else if (cell.v !== undefined && cell.v !== null) imported[address] = String(cell.w ?? cell.v);
-          }
+        rows = Math.min(MAX_ROWS, Math.max(DEFAULT_ROWS, range.e.r + 1));
+        columns = Math.min(MAX_COLUMNS, Math.max(DEFAULT_COLUMNS, range.e.c + 1));
+        for (let r = range.s.r; r <= Math.min(range.e.r, MAX_ROWS - 1); r++) for (let c = range.s.c; c <= Math.min(range.e.c, MAX_COLUMNS - 1); c++) {
+          const address = XLSX.utils.encode_cell({ r, c });
+          const cell = worksheet[address];
+          if (!cell) continue;
+          if (cell.f) imported[address] = "=" + cell.f;
+          else if (cell.v !== undefined && cell.v !== null) imported[address] = String(cell.w ?? cell.v);
         }
       }
-      return { ...newSheet(sheetName.slice(0, 31)), cells: imported };
+      return { ...newSheet(sheetName.slice(0, 31)), cells: imported, rowCount: rows, columnCount: columns };
     });
     if (!importedSheets.length) return;
     setWorkbook((current) => ({ sheets: [...current.sheets, ...importedSheets], activeSheetId: importedSheets[0].id }));
-    setSelected("A1");
+    setSelected("A1"); setView("sheets");
   };
-
   const handleCellKey = (event: KeyboardEvent<HTMLDivElement>, address: string) => {
     if (event.key === "Enter" || event.key === "F2") { event.preventDefault(); beginEdit(address); }
     else if (event.key === "ArrowDown") { event.preventDefault(); setSelected(address); moveSelection(1, 0); }
@@ -154,71 +155,70 @@ export default function App() {
     else if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); updateCell(address, ""); }
     else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) { setSelected(address); setDraft(event.key); setEditing(true); }
   };
+  const createNote = () => {
+    const note: Note = { id: crypto.randomUUID(), title: "New note", body: "", updatedAt: Date.now() };
+    setNotes((current) => [note, ...current]); setActiveNoteId(note.id);
+  };
+  const updateActiveNote = (patch: Partial<Note>) => {
+    if (!activeNoteId) return;
+    setNotes((current) => current.map((note) => note.id === activeNoteId ? { ...note, ...patch, updatedAt: Date.now() } : note));
+  };
 
   return (
     <main className="app-shell">
       <header className="topbar">
         <div className="brand-mark">∞</div>
-        <div className="brand-copy"><strong>INFINITY SHEETS</strong><span>Spreadsheet workspace</span></div>
+        <div className="brand-copy"><strong>INFINITY SHEETS</strong><span>Workspace for your work</span></div>
+        <nav className="workspace-nav" aria-label="Workspace">
+          <button className={view === "sheets" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("sheets")}>Sheets</button>
+          <button className={view === "office" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("office")}>Office</button>
+          <button className={view === "notes" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("notes")}>Notes 📝</button>
+        </nav>
         <div className="top-actions">
-          <span className="save-status"><i />{savedAt}</span>
-          <label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label>
-          <button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button>
+          {view === "sheets" && <><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
         </div>
       </header>
 
-      <section className="workbook-heading">
-        <div><span className="eyebrow">WORKBOOK</span><h1>Untitled workbook</h1></div>
-        <span className="offline-label"><i /> Offline-ready</span>
-      </section>
-
-      <section className="formula-toolbar">
-        <div className="name-box">{selected}</div>
-        <div className="fx-mark">fx</div>
-        <input aria-label="Formula bar" value={formulaEditing ? draft : (cells[selected] ?? "")}
-          onChange={(event) => { setDraft(event.target.value); setFormulaEditing(true); }}
-          onFocus={() => { if (!formulaEditing) setDraft(cells[selected] ?? ""); setFormulaEditing(true); }}
-          onBlur={() => { if (formulaEditing) { updateCell(selected, draft); setFormulaEditing(false); } }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") { updateCell(selected, draft); setFormulaEditing(false); }
-            if (event.key === "Escape") setFormulaEditing(false);
-          }} />
-      </section>
-
-      <section className="sheet-panel" aria-label="Spreadsheet grid">
-        <div className="grid-scroll">
-          <table className="sheet-grid">
-            <thead><tr><th className="corner-cell" />{Array.from({ length: COLUMNS }, (_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
-            <tbody>{Array.from({ length: ROWS }, (_, r) => (
-              <tr key={r}><th className="row-heading">{r + 1}</th>
-                {Array.from({ length: COLUMNS }, (_, c) => {
-                  const address = cellAddress(r, c);
-                  const isSelected = selected === address;
-                  return <td key={address} className={isSelected ? "selected-cell" : ""} onClick={() => { setSelected(address); setEditing(false); }}
-                    onDoubleClick={() => beginEdit(address)} tabIndex={isSelected ? 0 : -1}
-                    onKeyDown={(event) => handleCellKey(event, address)}>
-                    {isSelected && editing
-                      ? <input ref={inputRef} className="cell-editor" value={draft} onChange={(event) => setDraft(event.target.value)}
-                          onBlur={commitEdit} onKeyDown={(event) => {
-                            if (event.key === "Enter") { event.preventDefault(); commitEdit(); moveSelection(1, 0); }
-                            if (event.key === "Escape") { event.preventDefault(); setEditing(false); }
-                            event.stopPropagation();
-                          }} />
-                      : <span>{displayed[address] ?? ""}</span>}
-                  </td>;
-                })}
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-        <footer className="sheet-footer">
-          <div className="sheet-tabs">{workbook.sheets.map((sheet) => <button key={sheet.id} className={sheet.id === activeSheet.id ? "sheet-tab active-tab" : "sheet-tab"}
+      {view === "sheets" && <>
+        <section className="workbook-heading"><div><span className="eyebrow">WORKBOOK</span><h1>Untitled workbook</h1></div><span className="offline-label"><i /> Offline-ready</span></section>
+        <section className="formula-toolbar"><div className="name-box">{selected}</div><div className="fx-mark">fx</div>
+          <input aria-label="Formula bar" value={formulaEditing ? draft : (cells[selected] ?? "")}
+            onChange={(event) => { setDraft(event.target.value); setFormulaEditing(true); }}
+            onFocus={() => { if (!formulaEditing) setDraft(cells[selected] ?? ""); setFormulaEditing(true); }}
+            onBlur={() => { if (formulaEditing) { updateCell(selected, draft); setFormulaEditing(false); } }}
+            onKeyDown={(event) => { if (event.key === "Enter") { updateCell(selected, draft); setFormulaEditing(false); } if (event.key === "Escape") setFormulaEditing(false); }} />
+        </section>
+        <section className="sheet-panel" aria-label="Spreadsheet grid"><div className="grid-scroll"><table className="sheet-grid">
+          <thead><tr><th className="corner-cell" />{Array.from({ length: columnCount }, (_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
+          <tbody>{Array.from({ length: rowCount }, (_, r) => <tr key={r}><th className="row-heading">{r + 1}</th>
+            {Array.from({ length: columnCount }, (_, c) => { const address = cellAddress(r, c); const isSelected = selected === address;
+              return <td key={address} className={isSelected ? "selected-cell" : ""} onClick={() => { setSelected(address); setEditing(false); }}
+                onDoubleClick={() => beginEdit(address)} tabIndex={isSelected ? 0 : -1} onKeyDown={(event) => handleCellKey(event, address)}>
+                {isSelected && editing ? <input ref={inputRef} className="cell-editor" value={draft} onChange={(event) => setDraft(event.target.value)}
+                  onBlur={commitEdit} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitEdit(); moveSelection(1, 0); } if (event.key === "Escape") { event.preventDefault(); setEditing(false); } event.stopPropagation(); }} />
+                  : <span>{displayed[address] ?? ""}</span>}
+              </td>;
+            })}</tr>)}</tbody>
+        </table></div>
+          <footer className="sheet-footer"><div className="sheet-tabs">{workbook.sheets.map((sheet) => <button key={sheet.id} className={sheet.id === activeSheet.id ? "sheet-tab active-tab" : "sheet-tab"}
             onClick={() => { setWorkbook((current) => ({ ...current, activeSheetId: sheet.id })); setSelected("A1"); setEditing(false); }}>{sheet.name}</button>)}
             <button className="add-sheet" onClick={addSheet} aria-label="Add sheet">+</button></div>
-          <span className="sheet-count">{ROWS} rows × {COLUMNS} columns shown</span>
-        </footer>
-      </section>
-      <div className="bottom-note">Changes are stored on this device. Keep a downloaded .xlsx copy for backup.</div>
+            <div className="grid-actions"><button onClick={addRows} disabled={rowCount >= MAX_ROWS}>+ 10 rows</button><button onClick={addColumns} disabled={columnCount >= MAX_COLUMNS}>+ 5 columns</button></div>
+            <span className="sheet-count">{rowCount} rows × {columnCount} columns</span>
+          </footer>
+        </section><div className="bottom-note">Changes are stored on this device. Keep a downloaded .xlsx copy for backup.</div>
+      </>}
+
+      {view === "office" && <section className="product-workspace"><div className="workspace-heading"><div><span className="eyebrow">OFFICE</span><h1>Document editor</h1><p>Create and edit documents in your workspace.</p></div><span className="local-chip">Saved on this device</span></div>
+        <div className="document-paper"><input className="document-title" aria-label="Document title" value={office.title} onChange={(event) => setOffice((current) => ({ ...current, title: event.target.value }))} placeholder="Document title" />
+          <textarea className="document-editor" aria-label="Document content" value={office.body} onChange={(event) => setOffice((current) => ({ ...current, body: event.target.value }))} placeholder="Start writing your document..." /></div>
+      </section>}
+
+      {view === "notes" && <section className="product-workspace"><div className="workspace-heading"><div><span className="eyebrow">NOTES</span><h1>Your notes</h1><p>Capture ideas and keep quick notes in one place.</p></div><button className="toolbar-button primary-button" onClick={createNote}>+ New note</button></div>
+        <div className="notes-layout"><aside className="notes-list">{notes.length === 0 ? <p className="empty-notes">No notes yet. Create your first note.</p> : notes.map((note) => <button key={note.id} className={note.id === activeNoteId ? "note-item note-active" : "note-item"} onClick={() => setActiveNoteId(note.id)}><strong>{note.title || "Untitled note"}</strong><span>{note.body.slice(0, 75) || "Empty note"}</span></button>)}</aside>
+          <div className="note-editor-panel">{activeNote ? <><input className="document-title" aria-label="Note title" value={activeNote.title} onChange={(event) => updateActiveNote({ title: event.target.value })} /><textarea className="document-editor" aria-label="Note content" value={activeNote.body} onChange={(event) => updateActiveNote({ body: event.target.value })} placeholder="Write your note..." /><button className="delete-note" onClick={() => { setNotes((current) => current.filter((note) => note.id !== activeNoteId)); setActiveNoteId(null); }}>Delete note</button></> : <p className="empty-notes">Select a note or create a new one.</p>}</div>
+        </div>
+      </section>}
     </main>
   );
 }
