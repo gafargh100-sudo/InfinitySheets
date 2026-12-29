@@ -409,7 +409,7 @@ app.delete("/api/workspace/objects/:objectId", auth, csrf, async (req, res, next
 const staticDir = process.env.STATIC_DIR || join(process.cwd(), "public");
 if (existsSync(join(staticDir, "index.html"))) {
   app.use(express.static(staticDir, { index: false, etag: true, maxAge: production ? "1h" : 0 }));
-  app.get(/^(?!\\/api(?:\\/|$)).*/, (_req, res) => res.sendFile(join(staticDir, "index.html")));
+  app.get(new RegExp("^(?!/api(?:/|$)).*"), (_req, res) => res.sendFile(join(staticDir, "index.html")));
 }
 
 app.use((error, _req, res, _next) => {
