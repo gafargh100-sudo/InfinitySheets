@@ -8,15 +8,20 @@ type AuthScreenProps = {
 
 type ApiResponse = { message?: string; error?: string; verified?: boolean };
 
+function csrfHeaders(): Record<string, string> {
+  const token = document.cookie.split("; ").find((part) => part.startsWith("infinity_csrf="))?.split("=").slice(1).join("=");
+  return token ? { "X-CSRF-Token": decodeURIComponent(token) } : {};
+}
+
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
-async function authRequest(path: string, body: Record<string, string>): Promise<ApiResponse> {
+async function authRequest(path: string, body: Record<string, unknown>): Promise<ApiResponse> {
   if (!API_BASE) {
     throw new Error("Account services are not connected yet. Please try again when INFINITY account services are available.");
   }
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...csrfHeaders() },
     credentials: "include",
     body: JSON.stringify(body),
   });
@@ -80,8 +85,9 @@ export default function AuthScreen({ onClose, onAuthenticated }: AuthScreenProps
         try {
           await authRequest("/api/marketing/newsletter/subscribe", {
             email: email.trim().toLowerCase(),
-            consent: "true",
+            consent: true,
             source: "account_registration",
+            policy_version: "2026-12-29",
           });
         } catch {
           setNotice("Your account is ready. Newsletter signup could not be completed; you can opt in later in account settings.");

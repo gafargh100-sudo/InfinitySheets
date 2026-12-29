@@ -27,3 +27,9 @@ jobs:
           npm audit --omit=dev
       - run: npm test
       - run: npm run build
+      - name: Verify API backend
+        working-directory: backend
+        run: |
+          npm install
+          npm run check
+          npm test

@@ -1,7 +1,8 @@
 export type SessionResponse = {
   authenticated?: boolean;
   user?: { email?: string };
-  plan?: "free" | "ultra_plus";
+  account?: { email?: string; entitlements?: { ultra?: boolean; ultra_plus?: boolean; ads?: boolean; plan?: "free" | "ultra" | "ultra_plus" } };
+  plan?: "free" | "ultra" | "ultra_plus";
   subscription?: { status?: "active" | "grace_period" | "expired" | "cancelled" } | null;
   entitlements?: { ultra_plus?: boolean };
 };

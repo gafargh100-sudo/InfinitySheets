@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 type PremiumAnalysis = {
   numericCells: number;
   sum: number;
@@ -7,6 +9,10 @@ type PremiumAnalysis = {
   maximum: number;
   standardDeviation: number;
 };
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+type PlanId = "free" | "ultra" | "ultra_plus";
+function csrfToken(): string { const value = document.cookie.split("; ").find((part) => part.startsWith("infinity_csrf="))?.split("=").slice(1).join("="); return value ? decodeURIComponent(value) : ""; }
 
 type PremiumScreenProps = {
   active: boolean;
@@ -27,6 +33,35 @@ const features: Array<{ title: string; description: string; status: "Available" 
 ];
 
 export default function PremiumScreen({ active, loading, accountEmail, analysis, onSignIn, onRefresh }: PremiumScreenProps) {
+  const [currentPlan, setCurrentPlan] = useState<PlanId>(active ? "ultra_plus" : "free");
+  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+  const [billingInterval, setBillingInterval] = useState<string | null>(null);
+  const [planBusy, setPlanBusy] = useState<PlanId | null>(null);
+  const [planNotice, setPlanNotice] = useState("");
+  useEffect(() => {
+    if (!API_BASE) return;
+    void fetch(API_BASE + "/api/plans", { credentials: "include" }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) { setCheckoutEnabled(d.checkout_enabled === true); setBillingInterval(d.billing_interval ?? null); } }).catch(() => setCheckoutEnabled(false));
+    void fetch(API_BASE + "/api/auth/session", { credentials: "include" }).then((r) => r.ok ? r.json() : null).then((d) => { if (d?.authenticated && ["free", "ultra", "ultra_plus"].includes(d.plan)) setCurrentPlan(d.plan); }).catch(() => undefined);
+  }, [accountEmail, active]);
+  async function choosePlan(plan: PlanId) {
+    if (!API_BASE) { setPlanNotice("Account services are not connected yet."); return; }
+    if (!accountEmail) { onSignIn(); return; }
+    setPlanBusy(plan);
+    setPlanNotice("");
+    try {
+      const response = await fetch(API_BASE + (plan === "free" ? "/api/account/plan" : "/api/billing/checkout"), {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
+        body: JSON.stringify({ plan })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Plan selection could not be completed.");
+      if (plan === "free") { setCurrentPlan("free"); setPlanNotice("Free edition selected. Your files remain available."); }
+      else if (result.checkout_url) window.location.assign(result.checkout_url);
+      else throw new Error("The payment provider did not return a checkout link.");
+    } catch (error) { setPlanNotice(error instanceof Error ? error.message : "Plan selection could not be completed."); }
+    finally { setPlanBusy(null); }
+  }
   return (
     <section className="premium-page">
       <div className="premium-hero">
@@ -41,6 +76,13 @@ export default function PremiumScreen({ active, loading, accountEmail, analysis,
           <small>{accountEmail || "Sign in to connect your account"}</small>
         </div>
       </div>
+      <section className="premium-feature-grid" aria-label="Choose your edition">
+        <article className="premium-feature-card"><span className="premium-feature-state">FREE</span><h3>Free</h3><p>$0 · Core spreadsheets, documents and notes. Ad-supported, with no interruptions while working.</p><button className="toolbar-button" disabled={planBusy !== null || currentPlan === "free"} onClick={() => void choosePlan("free")}>{planBusy === "free" ? "Saving…" : currentPlan === "free" ? "Current edition" : "Choose Free"}</button></article>
+        <article className="premium-feature-card"><span className="premium-feature-state">ULTRA</span><h3>ULTRA</h3><p>$5 · Ad-free workspace while your subscription is active.</p><button className="toolbar-button" disabled={planBusy !== null || currentPlan === "ultra" || !checkoutEnabled} onClick={() => void choosePlan("ultra")}>{planBusy === "ultra" ? "Opening checkout…" : currentPlan === "ultra" ? "Current edition" : "Choose ULTRA"}</button></article>
+        <article className="premium-feature-card"><span className="premium-feature-state">ULTRA PLUS</span><h3>ULTRA PLUS</h3><p>$10 · Ad-free workspace and the available advanced formula and analysis pack.</p><button className="toolbar-button primary-button" disabled={planBusy !== null || currentPlan === "ultra_plus" || !checkoutEnabled} onClick={() => void choosePlan("ultra_plus")}>{planBusy === "ultra_plus" ? "Opening checkout…" : currentPlan === "ultra_plus" ? "Current edition" : "Choose ULTRA PLUS"}</button></article>
+      </section>
+      <p className="premium-free-note">{billingInterval ? "Billing interval: " + billingInterval + ". " : "Paid checkout is disabled until the billing interval is confirmed. "}A verified payment is required before a paid entitlement is activated.</p>
+      {planNotice && <p className="auth-message" role="status">{planNotice}</p>}
       <div className="premium-section-heading">
         <div><h2>Premium workspace features</h2><p>Feature availability is controlled by your verified subscription.</p></div>
         <button className="toolbar-button" onClick={onRefresh} disabled={loading}>Refresh access</button>
