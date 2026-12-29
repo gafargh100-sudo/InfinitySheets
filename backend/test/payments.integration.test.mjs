@@ -104,6 +104,62 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
     async function invoice(session, plan = "ultra") {
       return request("/api/billing/usdt/invoices", session, { method: "POST", body: { plan, network: network.id, amount: "0.01" } });
     }
+    await t.test("encrypted workspace objects are private, account-scoped and CSRF-protected", async () => {
+      const objectId = "workbook-primary";
+      const plaintextMarker = "never-store-this-workbook-in-plaintext";
+      const envelope = {
+        version: 1,
+        algorithm: "xchacha20-poly1305",
+        nonce: "dGVzdC1ub25jZS0xMjM0NTY3ODkwMTIzNDU2",
+        ciphertext: "Y2lwaGVydGV4dC1vbmx5",
+        wrappedKey: JSON.stringify({ version: 1, kdf: "scrypt", wrappedKey: "wrapped-key-only" }),
+      };
+      const saved = await request(`/api/workspace/objects/${objectId}`, buyer, { method: "PUT", body: { envelope } });
+      assert.equal(saved.status, 200);
+      assert.equal(saved.body.saved, true);
+
+      const listed = await request("/api/workspace/objects", buyer);
+      assert.equal(listed.status, 200);
+      const record = listed.body.objects.find((item) => item.object_id === objectId);
+      assert.ok(record);
+      assert.deepEqual(record.envelope, envelope);
+      assert.equal(JSON.stringify(listed.body).includes(plaintextMarker), false);
+
+      const databaseRecord = await pool.query(
+        "SELECT envelope::text AS envelope FROM encrypted_objects WHERE account_id=$1 AND object_id=$2",
+        [buyer.id, objectId],
+      );
+      assert.equal(databaseRecord.rowCount, 1);
+      assert.equal(databaseRecord.rows[0].envelope.includes(plaintextMarker), false);
+
+      const otherAccountList = await request("/api/workspace/objects", other);
+      assert.equal(otherAccountList.status, 200);
+      assert.equal(otherAccountList.body.objects.some((item) => item.object_id === objectId), false);
+
+      const invalid = await request(`/api/workspace/objects/${objectId}`, buyer, {
+        method: "PUT",
+        body: { envelope: { ...envelope, version: 2 } },
+      });
+      assert.equal(invalid.status, 400);
+
+      const missingCsrf = await fetch(base + `/api/workspace/objects/${objectId}`, {
+        method: "PUT",
+        headers: { cookie: buyer.cookie, "content-type": "application/json" },
+        body: JSON.stringify({ envelope }),
+      });
+      assert.equal(missingCsrf.status, 403);
+
+      const foreignDelete = await request(`/api/workspace/objects/${objectId}`, other, { method: "DELETE" });
+      assert.equal(foreignDelete.status, 200);
+      const stillOwned = await request("/api/workspace/objects", buyer);
+      assert.ok(stillOwned.body.objects.some((item) => item.object_id === objectId));
+
+      const deleted = await request(`/api/workspace/objects/${objectId}`, buyer, { method: "DELETE" });
+      assert.equal(deleted.status, 200);
+      const afterDelete = await request("/api/workspace/objects", buyer);
+      assert.equal(afterDelete.body.objects.some((item) => item.object_id === objectId), false);
+    });
+
     const firstHash = "a".repeat(64);
     const secondHash = "b".repeat(64);
 
