@@ -35,6 +35,18 @@ function usdtNetworks() {
   try { const parsed = JSON.parse(process.env.USDT_NETWORKS_JSON || "[]"); if (!Array.isArray(parsed)) return []; return parsed.filter((n) => n && n.enabled === true && typeof n.id === "string" && /^[a-z0-9-]{2,32}$/.test(n.id) && typeof n.label === "string" && typeof n.address === "string" && n.address.length >= 20 && typeof n.asset_id === "string" && n.asset_id.length >= 10 && Number.isInteger(n.confirmations) && n.confirmations >= 1 && n.confirmations <= 1000 && typeof n.explorer_tx_url === "string" && n.explorer_tx_url.includes("{tx}")); } catch { return []; }
 }
 function isReviewer(email) { return manualReviewers.has(normaliseEmail(email)); }
+function sameAmount(left, right) {
+  const normalise = (value) => {
+    if (typeof value !== "string" && typeof value !== "number") return null;
+    const input = String(value);
+    if (!/^(?:0|[1-9]\\d*)(?:\\.\\d{1,8})?$/.test(input)) return null;
+    const [whole, fraction = ""] = input.split(".");
+    return `${BigInt(whole)}.${fraction.padEnd(8, "0")}`;
+  };
+  const a = normalise(left);
+  const b = normalise(right);
+  return a !== null && b !== null && a === b;
+}
 
 app.disable("x-powered-by");
 app.set("trust proxy", production ? 1 : false);
@@ -320,7 +332,7 @@ app.post("/api/admin/usdt/reviews/:invoiceId/decision", auth, csrf, async (req, 
     if (!found.rowCount || found.rows[0].status !== "submitted" || found.rows[0].invoice_status !== "pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This payment is not awaiting review." }); }
     const payment = found.rows[0];
     if (decision === "approve") {
-      if (req.body.verified_network !== payment.network_id || req.body.verified_asset_id !== payment.asset_id || req.body.verified_destination.toLowerCase() !== payment.receiving_address.toLowerCase() || req.body.verified_amount !== payment.amount || req.body.confirmations < payment.confirmations_required) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Verified asset, destination and amount must exactly match the invoice." }); }
+      if (req.body.verified_network !== payment.network_id || req.body.verified_asset_id !== payment.asset_id || req.body.verified_destination.toLowerCase() !== payment.receiving_address.toLowerCase() || !sameAmount(req.body.verified_amount, payment.amount) || req.body.confirmations < payment.confirmations_required) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Verified asset, destination and amount must exactly match the invoice." }); }
       const duplicate = await client.query("SELECT invoice_id FROM manual_usdt_payments WHERE network_id=$1 AND lower(tx_hash)=lower($2) AND invoice_id<>$3", [payment.network_id,payment.tx_hash,payment.invoice_id]);
       if (duplicate.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This transaction hash has already been used." }); }
       await client.query("UPDATE manual_usdt_payments SET status='approved',reviewed_at=now(),reviewer_account_id=$1,review_notes=$2,verified_confirmations=$3 WHERE invoice_id=$4", [req.account.account_id,notes,req.body.confirmations,payment.invoice_id]);
