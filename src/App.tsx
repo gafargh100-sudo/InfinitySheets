@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { cellAddress, evaluateCell, type CellMap } from "./formula";
 import { createDocx } from "./docxExport";
+import FileManager from "./FileManager";
 
 type CellStyle = { bold?: boolean; italic?: boolean; color?: string; background?: string; align?: "left" | "center" | "right"; format?: "general" | "number" | "currency" | "percent" };
 type Sheet = { id: string; name: string; cells: CellMap; styles?: Record<string, CellStyle>; rowCount?: number; columnCount?: number };
@@ -94,7 +95,7 @@ const loadOffice = (): OfficeDocument => {
 
 export default function App() {
   const [workbook, setWorkbook] = useState<Workbook>(loadWorkbook);
-  const [view, setView] = useState<"sheets" | "office" | "notes">("sheets");
+  const [view, setView] = useState<"sheets" | "office" | "notes" | "files">("sheets");
   const [selected, setSelected] = useState("A1");
   const [editing, setEditing] = useState(false);
   const [formulaEditing, setFormulaEditing] = useState(false);
@@ -358,6 +359,7 @@ export default function App() {
           <button className={view === "sheets" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("sheets")}>Sheets</button>
           <button className={view === "office" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("office")}>Office</button>
           <button className={view === "notes" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("notes")}>Notes 📝</button>
+          <button className={view === "files" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("files")}>Files</button>
         </nav>
         <div className="top-actions">
           {view === "sheets" && <><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button" onClick={exportCsv}>Export CSV</button><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
@@ -462,6 +464,7 @@ export default function App() {
             <div ref={noteEditorRef} className="document-editor rich-document-editor note-rich-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Note content" aria-multiline="true" data-placeholder="Write your note..." onInput={saveNoteContent} onMouseUp={() => captureEditorSelection(noteEditorRef.current)} onKeyUp={() => captureEditorSelection(noteEditorRef.current)} onBlur={() => captureEditorSelection(noteEditorRef.current)} /><button className="delete-note" onClick={() => { setNotes((current) => current.filter((note) => note.id !== activeNoteId)); setActiveNoteId(null); }}>Delete note</button></> : <p className="empty-notes">Select a note or create a new one.</p>}</div>
         </div>
       </section>}
+      {view === "files" && <FileManager />}
     </main>
   );
 }
