@@ -58,7 +58,8 @@ export default function App() {
   const [savedAt, setSavedAt] = useState("Saved locally");
   const [notes, setNotes] = useState<Note[]>(loadNotes);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
-  const [office, setOffice] = useState<OfficeDocument>(loadOffice);\n  const officeEditorRef = useRef<HTMLDivElement>(null);
+  const [office, setOffice] = useState<OfficeDocument>(loadOffice);
+  const officeEditorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeSheet = workbook.sheets.find((sheet) => sheet.id === workbook.activeSheetId) ?? workbook.sheets[0];
   const cells = activeSheet.cells;
@@ -80,7 +81,8 @@ export default function App() {
   }, [workbook]);
   useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
   useEffect(() => { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }, [notes]);
-  useEffect(() => { localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [office]);\n  useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);
+  useEffect(() => { localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [office]);
+  useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);
 
   const updateCell = (address: string, value: string) => {
     setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, cells: { ...sheet.cells, [address]: value } } : sheet) }));
@@ -190,9 +192,11 @@ export default function App() {
     popup.document.close(); popup.focus(); popup.print();
   };
   const exportCsv = () => {
-    const quote = (value: string) => /[",\\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
+    const quote = (value: string) => /[",\
+]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
     const lines = Array.from({ length: rowCount }, (_, r) => Array.from({ length: columnCount }, (_, c) => quote(cells[cellAddress(r, c)] ?? "")).join(","));
-    downloadBlob(new Blob(["\\uFEFF" + lines.join("\\r\\n")], { type: "text/csv;charset=utf-8" }), activeSheet.name + ".csv");
+    downloadBlob(new Blob(["\\uFEFF" + lines.join("\\r\
+")], { type: "text/csv;charset=utf-8" }), activeSheet.name + ".csv");
   };
   const createNote = () => {
     const note: Note = { id: crypto.randomUUID(), title: "New note", body: "", updatedAt: Date.now() };
