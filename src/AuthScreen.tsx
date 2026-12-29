@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { FormEvent } from "react";
 
 type AuthScreenProps = {
   onClose: () => void;
@@ -59,7 +60,7 @@ export default function AuthScreen({ onClose, onAuthenticated }: AuthScreenProps
     }
   };
 
-  const verifyCode = async (event: React.FormEvent<HTMLFormElement>) => {
+  const verifyCode = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!/^\d{6}$/.test(code)) {
       setError("Enter the six-digit verification code.");
