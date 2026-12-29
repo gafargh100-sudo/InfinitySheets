@@ -62,3 +62,22 @@
 @media(max-width:600px){.premium-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.premium-metric-grid article{padding:12px}.premium-analysis .premium-section-heading{flex-direction:row;align-items:center}}
 
 .auth-newsletter-consent{display:flex!important;align-items:flex-start;gap:10px;margin:3px 0 13px;padding:12px;border:1px solid #e3e7ed;border-radius:9px;background:#fafbfd;cursor:pointer}.auth-newsletter-consent input{width:16px;height:16px;margin:2px 0 0;accent-color:#9b793c;flex:0 0 auto}.auth-newsletter-consent span{display:grid;gap:4px}.auth-newsletter-consent strong{font-size:11px;color:#34435a;font-weight:650}.auth-newsletter-consent small{font-size:10px;line-height:1.5;color:#8792a4}
+
+/* Manual USDT checkout and restricted review console */
+.usdt-panel{margin-top:24px;padding:20px;border:1px solid #e0e5ed;border-radius:12px;background:#fff}
+.usdt-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.usdt-form-grid label,.usdt-invoice label{display:grid;gap:7px;color:#526078;font-size:11px;font-weight:650;min-width:0}
+.usdt-form-grid input,.usdt-form-grid select,.usdt-invoice input{width:100%;min-width:0;height:40px;border:1px solid #dce2eb;border-radius:7px;padding:0 10px;background:#fff;color:#26344b;font:inherit;font-size:12px}
+.usdt-form-grid>button{min-height:40px}
+.usdt-invoice,.usdt-review-card{margin-top:16px;padding:17px;border:1px solid #e1e6ee;border-radius:9px;background:#fafbfd;min-width:0}
+.usdt-invoice h3,.usdt-review-card h3{font-size:14px;margin:0 0 13px;color:#26364d}
+.usdt-invoice dl,.usdt-review-card dl{display:grid;gap:10px;margin:0 0 14px}
+.usdt-invoice dl>div,.usdt-review-card dl>div{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:10px;padding-bottom:8px;border-bottom:1px solid #e9edf2}
+.usdt-invoice dt,.usdt-review-card dt{font-size:10px;color:#7b8799}
+.usdt-invoice dd,.usdt-review-card dd{margin:0;color:#2d3b52;font-size:11px;font-weight:600}
+.usdt-break{overflow-wrap:anywhere;word-break:break-word}
+.usdt-invoice>p{font-size:11px;line-height:1.6;color:#758197}
+.usdt-invoice>label{margin:12px 0}
+.usdt-review-card .premium-section-heading{margin:0 0 14px}
+.usdt-review-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+@media(max-width:600px){.usdt-panel{padding:14px}.usdt-form-grid{grid-template-columns:1fr}.usdt-invoice dl>div,.usdt-review-card dl>div{grid-template-columns:1fr;gap:4px}.usdt-review-actions{flex-direction:column-reverse}.usdt-review-actions button{width:100%}}

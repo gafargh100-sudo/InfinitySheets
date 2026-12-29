@@ -1,81 +1,75 @@
 # INFINITY SHEETS — Subscription Pricing and Payment Architecture
 
-## Approved price points
+## Approved prices and billing interval
 
 | Edition | Price |
 |---|---:|
 | Free | USD 0 |
-| ULTRA | USD 5 |
-| ULTRA PLUS | USD 10 |
+| ULTRA | USD 5/month |
+| ULTRA PLUS | USD 10/month |
 
-The amounts above are approved product prices. The billing interval must be explicitly confirmed and displayed before checkout is enabled. Do not silently assume monthly or annual billing. The checkout must disclose the amount, interval, renewal behaviour, applicable taxes, currency conversion, provider fees (where passed to the customer), cancellation, refunds and support contact.
+The billing interval is monthly. Checkout must clearly disclose the plan, monthly amount, renewal date/behaviour, applicable taxes, currency conversion, provider fees where charged to the customer, cancellation, refund terms and support contact.
 
-ULTRA and ULTRA PLUS are ad-free while the relevant entitlement is active. A payment does not unlock features until the server verifies it and records the entitlement. A screenshot or customer-submitted transaction reference alone is not proof of payment.
+ULTRA and ULTRA PLUS are ad-free while the entitlement is active. Payment never unlocks an edition until the server has verified and recorded it. Screenshots and customer-submitted transaction hashes are not proof by themselves.
 
-## Payment rails and provider strategy
+## Approved payment routing
 
-Use a provider abstraction so the application can add and replace payment providers without changing entitlement logic. Store provider transaction IDs, invoice IDs, amount, currency, payment status, timestamps and a minimal audit trail. Never store card numbers or security codes.
+### 1. Flutterwave — bank transfer and card
 
-### 1. Primary collection provider: Flutterwave (subject to merchant approval)
+Flutterwave is the designated provider for bank-transfer and card collection. Keep both methods subject to merchant KYC, written approval for SaaS subscriptions, production credentials, webhook setup and successful low-value live reconciliation.
 
-Flutterwave is the recommended first integration for the Nigerian operating business because its published Nigeria offering supports local bank transfers and international card payments. Its current published Nigerian pricing lists 2% for local transactions and 4.8% for international card transactions; verify the live merchant quote, taxes, settlement currency and any negotiated fees before launch.
+The server must create the invoice and amount. Verify webhook signature and independently retrieve the transaction from Flutterwave; match provider reference, invoice, exact amount and currency; reject duplicates; then activate the monthly subscription idempotently. Never accept a browser redirect or client-side success as proof.
 
-The Flutterwave help centre states that its pay-with-bank-transfer collection method is available to merchants in Nigeria, Ghana, Egypt and Kenya. It is not a universal local-bank-transfer rail for every country.
+### 2. Trust Wallet — manual USDT payment
 
-Flutterwave's current stablecoin documentation describes receiving USDT into a merchant stablecoin wallet. The published receiving support includes USDT on Polygon; receiving networks must be checked using the live Stablecoin Capabilities API after merchant KYC. Do not assume that a network supported for sending is also supported for receiving. Enable USDT only after the account is approved and the live capabilities endpoint returns the relevant inbound currency, network and address.
+Trust Wallet is the designated wallet for direct USDT payments. This is a manual-review rail, not an automated payment gateway.
 
-Flutterwave's stablecoin wallet is not the same as a card checkout. Build a separate USDT payment intent and reconciliation path. The server must validate the exact token, network, destination wallet, amount, transaction hash, confirmation/finality status and invoice association before activating a subscription. Never rely on a screenshot or a client-side success message.
+Before enabling it, configure and verify all of the following:
+- The exact USDT network the receiving wallet supports.
+- The correct USDT token contract for that network.
+- The public receiving address copied directly from Trust Wallet and independently checked.
+- A unique invoice reference and exact amount for each payment.
+- A documented operator procedure for checking the transaction on the relevant chain explorer.
 
-### 2. International bank-transfer collection: WorldFirst evaluation
+The checkout must display the network and token prominently, the exact amount, receiving address, invoice reference and this notice: **“USDT payments are verified manually. Verification may take several minutes. Your subscription activates only after we confirm the transaction.”**
 
-Evaluate a WorldFirst World Account as a supplementary multi-currency receiving and treasury account for an eligible Nigerian business. WorldFirst's official documentation lists Nigeria among supported onboarding markets and describes local collection accounts in a range of currencies, plus global SWIFT collection for eligible account types. It also lists payouts to many countries and currencies.
+The customer may submit a transaction hash to help locate the transfer, but the hash is not proof. The operator must independently verify the correct chain, token contract, destination address, amount, successful transaction status and sufficient confirmations/finality, then record the reviewer, timestamp, invoice, transaction hash and evidence reference in an auditable ledger before activating the subscription.
 
-This is not a promise of local bank transfer in every country, nor a replacement for a payment gateway. Account and currency availability depend on the business's registration country, account type, verification and WorldFirst's approval. Confirm the exact receiving account currencies, payer eligibility, permitted third-party customer receipts, SWIFT availability, fees, settlement and integration options directly with WorldFirst before publishing bank details.
+Never request or store Trust Wallet seed phrases, recovery phrases, private keys, wallet passwords or signing access. Never put a private key in server configuration. A public receiving address is the only wallet address data needed by the customer-facing checkout.
 
-For countries without a supported local collection rail, offer an international wire/SWIFT invoice only where the receiving account supports it. Display payer-specific bank instructions and a unique invoice/reference. Reconcile incoming funds against bank/provider records before granting an entitlement. Clearly disclose intermediary-bank charges and possible FX differences.
-
-### 3. Apple Gift Cards
-
-Do not offer Apple Gift Cards as a direct payment method on the current web/PWA checkout. Apple Account balance is intended for eligible Apple purchases, App Store purchases and subscriptions to apps distributed through the App Store; it is not a general merchant settlement method for an unrelated website subscription.
-
-A future native iOS app could evaluate Apple's in-app purchase/subscription system, subject to App Store rules, regional availability, Apple's fees and review. That is a separate platform billing integration, not direct Apple Gift Card redemption by INFINITY SHEETS. Do not ask customers to send gift-card codes, photos or account credentials to staff. This creates fraud, chargeback, account-security and reconciliation risks.
+Do not publish a receiving address or accept deposits until the owner has supplied and confirmed the public address and network, the token contract has been checked, and a test transfer has been reconciled. Wrong-network transfers may be unrecoverable.
 
 ## Checkout and entitlement lifecycle
 
 1. The authenticated customer selects ULTRA or ULTRA PLUS.
-2. The server creates a pending invoice/payment intent using the approved price and confirmed billing interval. The client cannot set its own amount or entitlement.
-3. The customer selects an enabled payment rail. Unsupported rails or countries are not shown as available.
-4. Provider redirects, callbacks and webhooks are treated as untrusted until their signatures and transaction details are verified server-side.
-5. Verify invoice ID, provider account, expected amount, currency, payment status, duplicate event/idempotency key and, for USDT, token contract, chain, destination, amount and transaction finality.
-6. Record the payment and issue the matching server-side entitlement only after successful verification.
-7. Send a receipt/activation email without including workbook content, formulas, notes, encryption keys or recovery material.
-8. Support renewal, failed renewal, grace period, cancellation, refund, chargeback/dispute and expiry. Revoke paid entitlements when required by the verified subscription state, but never delete or encrypt-lock a user's existing files.
-9. Reconcile provider settlement reports and bank statements against the internal ledger on a scheduled basis. Keep an auditable record of manual review and adjustments.
+2. The server creates an immutable pending invoice using the approved monthly price. The client cannot choose the amount or entitlement.
+3. The customer selects Flutterwave card/bank transfer or manual Trust Wallet USDT, where enabled.
+4. Treat redirects, callbacks, screenshots and submitted transaction hashes as untrusted.
+5. Verify Flutterwave payments through signed webhooks and provider-side transaction lookup. Verify Trust Wallet USDT manually against the actual blockchain transaction and invoice.
+6. Record the verified payment and reviewer/provider evidence; only then issue the matching server-side entitlement.
+7. Send a receipt/activation email without workbook content, formulas, notes, encryption keys or recovery material.
+8. Support renewal, failed renewal, grace period, cancellation, refund, dispute and expiry. Never delete or encrypt-lock existing user files when a subscription ends.
+9. Reconcile provider settlement reports and bank records against the internal ledger. Keep auditable manual-review records.
 
-## Required payment data model
+## Required payment data
 
-- Customer/account ID
-- Internal invoice ID and immutable order reference
-- Edition (ultra or ultra_plus)
-- Approved price and billing interval
-- Currency and tax/fee breakdown
-- Provider and provider transaction/payment-intent ID
-- Payment rail and country
-- Payment state (pending, processing, paid, failed, expired, refunded, disputed)
-- Created, verified, settled, renewal and expiry timestamps
-- Idempotency key and webhook verification result
-- For USDT: chain/network, token contract, destination wallet, transaction hash, token amount and confirmation state
-- Reconciliation and manual-review audit events
+- Customer/account ID, invoice ID and immutable reference.
+- Edition, approved monthly price, currency and tax/fee breakdown.
+- Provider, payment rail, provider transaction ID or blockchain transaction hash.
+- Payment state (pending, under_review, paid, failed, expired, refunded, disputed).
+- For USDT: network, token contract, destination address, amount, transaction hash and confirmation/finality state.
+- Created, submitted, reviewed, verified, settled, renewal and expiry timestamps.
+- Reviewer identity and audit record for every manual approval or rejection.
+- Idempotency key and webhook verification result for Flutterwave.
 
-Do not store payment credentials, full card details, gift-card redemption codes, or unnecessary identity documents in the application database.
+Do not store card details, wallet secrets, seed phrases, private keys or unnecessary identity documents.
 
 ## Launch gates
 
-- Confirm billing interval and tax treatment before enabling checkout.
-- Complete Flutterwave business KYC and obtain written confirmation that software/SaaS subscriptions, local bank transfer, international cards and stablecoin receiving are enabled for this merchant account.
-- Test successful, failed, duplicate, delayed, refunded and disputed payment events in sandbox and production with low-value transactions.
-- Confirm Flutterwave's live inbound USDT network/address and webhook/notification verification procedure before displaying a deposit address.
-- Complete WorldFirst onboarding and written confirmation of customer-payment collection rules before using it for subscription invoices.
-- Implement server-side invoice creation, webhook signature verification, idempotency, entitlement ledger, cancellation/refund handling and reconciliation.
-- Keep Apple Gift Cards disabled unless a compliant App Store in-app purchase product is later launched.
-- Do not enable paid plans on the production UI until all relevant launch gates pass.
+- Configure monthly subscription terms, tax treatment and renewal/cancellation disclosures.
+- Complete Flutterwave KYC and written approval for SaaS subscriptions, bank transfer and card payments; configure credentials/webhooks and test low-value transactions.
+- Confirm the Trust Wallet public receiving address and exact USDT network/token contract; run and reconcile a test transfer.
+- Implement a restricted operator review workflow, dual-control or second-person review for exceptional/high-value cases, immutable audit events and duplicate-transaction rejection.
+- Test successful, failed, delayed, duplicate, wrong-network, wrong-token, wrong-destination, underpaid and overpaid cases.
+- Implement renewal, refunds, disputes, cancellation and reconciliation before enabling recurring paid plans.
+- Do not enable either payment rail until its specific launch gates pass.

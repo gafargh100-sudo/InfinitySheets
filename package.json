@@ -8,13 +8,15 @@
     "build": "tsc -b && vite build",
     "build:pages": "tsc -b && vite build --mode pages",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "vitest run"
+    "test": "vitest run src"
   },
   "dependencies": {
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "docx": "^9.5.1"
+    "docx": "^9.5.1",
+    "@noble/ciphers": "2.5.0",
+    "@noble/hashes": "2.5.1"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",
