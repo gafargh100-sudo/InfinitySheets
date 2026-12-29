@@ -261,7 +261,7 @@ app.post("/api/billing/usdt/invoices", auth, csrf, async (req, res, next) => {
     const reference = "usdt_" + randomToken(18);
     const inserted = await pool.query("INSERT INTO invoices(account_id,plan,billing_interval,amount_minor,currency,provider,provider_reference,status) VALUES($1,$2,'monthly',$3,'USD','trust_wallet_usdt',$4,'pending') RETURNING id,created_at", [req.account.account_id, plan, amount * 100, reference]);
     const invoice = inserted.rows[0];
-    await pool.query("INSERT INTO manual_usdt_payments(invoice_id,network_id,network_label,asset_id,receiving_address,amount,tx_hash,status) VALUES($1,$2,$3,$4,$5,$6,NULL,'awaiting_payment')", [invoice.id, network.id, network.label, network.asset_id, network.address, amount.toFixed(2)]);
+    await pool.query("INSERT INTO manual_usdt_payments(invoice_id,network_id,network_label,asset_id,receiving_address,amount,confirmations_required,tx_hash,status) VALUES($1,$2,$3,$4,$5,$6,$7,NULL,'awaiting_payment')", [invoice.id, network.id, network.label, network.asset_id, network.address, amount.toFixed(2), network.confirmations]);
     await pool.query("INSERT INTO audit_events(account_id,event_type,metadata) VALUES($1,'billing.usdt_invoice_created',$2)", [req.account.account_id, JSON.stringify({ invoice_id: invoice.id, network: network.id, amount })]);
     res.status(201).json({ invoice_id: invoice.id, reference, plan, amount: amount.toFixed(2), currency: "USD", billing_interval: "monthly", network: network.label, network_id: network.id, asset_id: network.asset_id, receiving_address: network.address, notice: process.env.TRUST_WALLET_MANUAL_REVIEW_NOTICE || "USDT payments are verified manually. Verification may take several minutes. Your subscription activates only after we confirm the transaction." });
   } catch (error) { next(error); }
@@ -273,9 +273,9 @@ app.post("/api/billing/usdt/invoices/:invoiceId/submit", auth, csrf, async (req,
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const found = await client.query("SELECT i.id,i.account_id,i.status,p.network_id FROM invoices i JOIN manual_usdt_payments p ON p.invoice_id=i.id WHERE i.id=$1 FOR UPDATE OF i,p", [req.params.invoiceId]);
+      const found = await client.query("SELECT i.id,i.account_id,i.status,p.network_id,p.status AS payment_status FROM invoices i JOIN manual_usdt_payments p ON p.invoice_id=i.id WHERE i.id=$1 FOR UPDATE OF i,p", [req.params.invoiceId]);
       if (!found.rowCount || found.rows[0].account_id !== req.account.account_id) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Invoice not found." }); }
-      if (found.rows[0].status !== "pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This invoice is no longer accepting payment submissions." }); }
+      if (found.rows[0].status !== "pending" || found.rows[0].payment_status !== "awaiting_payment") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This invoice is no longer accepting payment submissions." }); }
       await client.query("UPDATE manual_usdt_payments SET tx_hash=$1,status='submitted',submitted_at=now() WHERE invoice_id=$2", [txHash, req.params.invoiceId]);
       await client.query("INSERT INTO audit_events(account_id,event_type,metadata) VALUES($1,'billing.usdt_tx_submitted',$2)", [req.account.account_id, JSON.stringify({ invoice_id: req.params.invoiceId, network: found.rows[0].network_id, tx_hash: txHash })]);
       await client.query("COMMIT");
@@ -304,7 +304,7 @@ app.post("/api/admin/usdt/reviews/:invoiceId/decision", auth, csrf, async (req, 
     if (!found.rowCount || found.rows[0].status !== "submitted" || found.rows[0].invoice_status !== "pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This payment is not awaiting review." }); }
     const payment = found.rows[0];
     if (decision === "approve") {
-      if (req.body.verified_asset_id !== payment.asset_id || req.body.verified_destination.toLowerCase() !== payment.receiving_address.toLowerCase() || req.body.verified_amount !== payment.amount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Verified asset, destination and amount must exactly match the invoice." }); }
+      if (req.body.verified_asset_id !== payment.asset_id || req.body.verified_destination.toLowerCase() !== payment.receiving_address.toLowerCase() || req.body.verified_amount !== payment.amount || req.body.confirmations < payment.confirmations_required) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Verified asset, destination and amount must exactly match the invoice." }); }
       const duplicate = await client.query("SELECT invoice_id FROM manual_usdt_payments WHERE network_id=$1 AND lower(tx_hash)=lower($2) AND invoice_id<>$3", [payment.network_id,payment.tx_hash,payment.invoice_id]);
       if (duplicate.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This transaction hash has already been used." }); }
       await client.query("UPDATE manual_usdt_payments SET status='approved',reviewed_at=now(),reviewer_account_id=$1,review_notes=$2,verified_confirmations=$3 WHERE invoice_id=$4", [req.account.account_id,notes,req.body.confirmations,payment.invoice_id]);
