@@ -1,121 +1,56 @@
 import { useEffect, useState } from "react";
 
-type PremiumAnalysis = {
-  numericCells: number;
-  sum: number;
-  average: number;
-  median: number;
-  minimum: number;
-  maximum: number;
-  standardDeviation: number;
-};
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+type PremiumAnalysis = { numericCells:number; sum:number; average:number; median:number; minimum:number; maximum:number; standardDeviation:number };
 type PlanId = "free" | "ultra" | "ultra_plus";
-async function csrfToken(): Promise<string> { const response = await fetch(API_BASE + "/api/auth/csrf", { credentials: "include" }); const result = await response.json().catch(() => ({})); if (!response.ok || !result.csrf_token) throw new Error(result.error || "Secure account session unavailable."); return result.csrf_token; }
+type Network = { id:string; label:string; address:string; asset_id:string; confirmations:number };
+type Invoice = { invoice_id:string; reference:string; plan:PlanId; amount:string; currency:string; network:string; network_id:string; asset_id:string; receiving_address:string; notice:string };
+type PaymentStatus = { invoice_id:string; plan:PlanId; amount:string; currency:string; invoice_status:string; network:string; network_id:string; asset_id:string; receiving_address:string; transaction_hash:string|null; payment_status:string; submitted_at:string|null; reviewed_at:string|null; review_notes:string|null };
+type Review = { invoice_id:string; account_id:string; email:string; plan:PlanId; amount_minor:number; currency:string; network_id:string; network_label:string; asset_id:string; receiving_address:string; amount:string; tx_hash:string; submitted_at:string; status:string };
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+async function csrfToken():Promise<string>{const r=await fetch(API_BASE+"/api/auth/csrf",{credentials:"include"});const d=await r.json().catch(()=>({}));if(!r.ok||!d.csrf_token)throw new Error(d.error||"Secure account session unavailable.");return d.csrf_token;}
+async function api<T>(path:string,method="GET",body?:unknown):Promise<T>{const headers:Record<string,string>={Accept:"application/json"};if(body!==undefined){headers["Content-Type"]="application/json";headers["X-CSRF-Token"]=await csrfToken();}const r=await fetch(API_BASE+path,{method,credentials:"include",headers,...(body===undefined?{}:{body:JSON.stringify(body)})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Request could not be completed.");return d as T;}
 
-type PremiumScreenProps = {
-  active: boolean;
-  analysis: PremiumAnalysis;
-  loading: boolean;
-  accountEmail: string;
-  onSignIn: () => void;
-  onRefresh: () => void;
-};
+type Props={active:boolean;analysis:PremiumAnalysis;loading:boolean;accountEmail:string;onSignIn:()=>void;onRefresh:()=>void};
+const features=[{title:"Advanced formula pack",description:"Statistical and analytical calculations, including COUNT, variance, standard deviation, ranking and aggregation.",status:"Available"},{title:"Advanced data analysis",description:"Live statistical summaries of the active worksheet.",status:"Available"},{title:"Expanded document tools",description:"Premium document production and reusable layouts.",status:"Planned"},{title:"Enhanced file workspace",description:"Larger workspace capabilities and premium file workflows.",status:"Planned"},{title:"Cloud workspace and sync",description:"Access and keep work in sync across signed-in devices.",status:"Planned"},{title:"Collaboration",description:"Share workspaces with controlled access.",status:"Planned"}] as const;
 
-const features: Array<{ title: string; description: string; status: "Available" | "In development" | "Planned" }> = [
-  { title: "Advanced formula pack", description: "Deeper statistical and analytical calculations, including COUNT, variance, standard deviation, ranking and aggregation functions.", status: "Available" },
-  { title: "Advanced data analysis", description: "Live statistical summaries of the active worksheet, including total, average, median, range and standard deviation.", status: "Available" },
-  { title: "Expanded document tools", description: "Premium document production, reusable layouts and advanced export workflows.", status: "Planned" },
-  { title: "Enhanced file workspace", description: "Larger workspace capabilities, improved organisation and premium file workflows.", status: "Planned" },
-  { title: "Cloud workspace and sync", description: "Access and keep your work in sync across signed-in devices.", status: "Planned" },
-  { title: "Collaboration", description: "Share workspaces and collaborate with other people using controlled access.", status: "Planned" },
-];
-
-export default function PremiumScreen({ active, loading, accountEmail, analysis, onSignIn, onRefresh }: PremiumScreenProps) {
-  const [currentPlan, setCurrentPlan] = useState<PlanId>(active ? "ultra_plus" : "free");
-  const [isSignedIn, setIsSignedIn] = useState(Boolean(accountEmail));
-  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
-  const [billingInterval, setBillingInterval] = useState<string | null>(null);
-  const [planBusy, setPlanBusy] = useState<PlanId | null>(null);
-  const [planNotice, setPlanNotice] = useState("");
-  useEffect(() => {
-    if (!API_BASE) return;
-    void fetch(API_BASE + "/api/plans", { credentials: "include" }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) { setCheckoutEnabled(d.checkout_enabled === true); setBillingInterval(d.billing_interval ?? null); } }).catch(() => setCheckoutEnabled(false));
-    void fetch(API_BASE + "/api/auth/session", { credentials: "include" }).then((r) => r.ok ? r.json() : null).then((d) => { if (d?.authenticated) { setIsSignedIn(true); if (["free", "ultra", "ultra_plus"].includes(d.plan)) setCurrentPlan(d.plan); } else setIsSignedIn(false); }).catch(() => undefined);
-  }, [accountEmail, active]);
-  async function choosePlan(plan: PlanId) {
-    if (!API_BASE) { setPlanNotice("Account services are not connected yet."); return; }
-    if (!accountEmail && !isSignedIn) { onSignIn(); return; }
-    setPlanBusy(plan);
-    setPlanNotice("");
-    try {
-      const token = await csrfToken();
-      const response = await fetch(API_BASE + (plan === "free" ? "/api/account/plan" : "/api/billing/checkout"), {
-        method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
-        body: JSON.stringify({ plan })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Plan selection could not be completed.");
-      if (plan === "free") { setCurrentPlan("free"); setPlanNotice("Free edition selected. Your files remain available."); }
-      else if (result.checkout_url) window.location.assign(result.checkout_url);
-      else throw new Error("The payment provider did not return a checkout link.");
-    } catch (error) { setPlanNotice(error instanceof Error ? error.message : "Plan selection could not be completed."); }
-    finally { setPlanBusy(null); }
-  }
-  return (
-    <section className="premium-page">
-      <div className="premium-hero">
-        <div>
-          <span className="eyebrow">INFINITY SHEETS · SUBSCRIPTION</span>
-          <h1>ULTRA <span>PLUS</span></h1>
-          <p>More capability for serious work. Your Free workspace remains available whether or not you subscribe.</p>
-        </div>
-        <div className="premium-status">
-          <span className={active ? "premium-status-dot premium-status-active" : "premium-status-dot"} />
-          <strong>{loading ? "Checking access…" : active ? "Subscription active" : "Free plan"}</strong>
-          <small>{accountEmail || "Sign in to connect your account"}</small>
-        </div>
-      </div>
-      <section className="premium-feature-grid" aria-label="Choose your edition">
-        <article className="premium-feature-card"><span className="premium-feature-state">FREE</span><h3>Free</h3><p>$0 · Core spreadsheets, documents and notes. Ad-supported, with no interruptions while working.</p><button className="toolbar-button" disabled={planBusy !== null || currentPlan === "free"} onClick={() => void choosePlan("free")}>{planBusy === "free" ? "Saving…" : currentPlan === "free" ? "Current edition" : "Choose Free"}</button></article>
-        <article className="premium-feature-card"><span className="premium-feature-state">ULTRA</span><h3>ULTRA</h3><p>$5 · Ad-free workspace while your subscription is active.</p><button className="toolbar-button" disabled={planBusy !== null || currentPlan === "ultra" || !checkoutEnabled} onClick={() => void choosePlan("ultra")}>{planBusy === "ultra" ? "Opening checkout…" : currentPlan === "ultra" ? "Current edition" : "Choose ULTRA"}</button></article>
-        <article className="premium-feature-card"><span className="premium-feature-state">ULTRA PLUS</span><h3>ULTRA PLUS</h3><p>$10 · Ad-free workspace and the available advanced formula and analysis pack.</p><button className="toolbar-button primary-button" disabled={planBusy !== null || currentPlan === "ultra_plus" || !checkoutEnabled} onClick={() => void choosePlan("ultra_plus")}>{planBusy === "ultra_plus" ? "Opening checkout…" : currentPlan === "ultra_plus" ? "Current edition" : "Choose ULTRA PLUS"}</button></article>
-      </section>
-      <p className="premium-free-note">{billingInterval ? "Billing interval: " + billingInterval + ". " : "Paid checkout is disabled until the billing interval is confirmed. "}A verified payment is required before a paid entitlement is activated.</p>
-      {planNotice && <p className="auth-message" role="status">{planNotice}</p>}
-      <div className="premium-section-heading">
-        <div><h2>Premium workspace features</h2><p>Feature availability is controlled by your verified subscription.</p></div>
-        <button className="toolbar-button" onClick={onRefresh} disabled={loading}>Refresh access</button>
-      </div>
-      <div className="premium-feature-grid">
-        {features.map((feature) => (
-          <article className="premium-feature-card" key={feature.title}>
-            <div className="premium-feature-top"><span className="premium-feature-symbol">∞</span><span className={feature.status === "Available" ? "premium-feature-state premium-feature-ready" : "premium-feature-state"}>{feature.status}</span></div>
-            <h3>{feature.title}</h3><p>{feature.description}</p>
-            {feature.status === "Available" && active ? <span className="premium-feature-access">Included in your subscription</span> : feature.status === "Available" ? <span className="premium-feature-access">Locked · ULTRA PLUS required</span> : <span className="premium-feature-access">Part of the ULTRA PLUS roadmap</span>}
-          </article>
-        ))}
-      </div>
-      {active && (
-        <section className="premium-analysis">
-          <div className="premium-section-heading"><div><h2>Live worksheet analysis</h2><p>Calculated from numeric values in your active worksheet.</p></div><span className="premium-analysis-count">{analysis.numericCells} numeric cells</span></div>
-          {analysis.numericCells ? <div className="premium-metric-grid">
-            <article><small>SUM</small><strong>{analysis.sum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
-            <article><small>AVERAGE</small><strong>{analysis.average.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
-            <article><small>MEDIAN</small><strong>{analysis.median.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
-            <article><small>MINIMUM</small><strong>{analysis.minimum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
-            <article><small>MAXIMUM</small><strong>{analysis.maximum.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
-            <article><small>STD. DEVIATION</small><strong>{analysis.standardDeviation.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></article>
-          </div> : <p className="premium-analysis-empty">No numeric values found in the active worksheet yet. Add numbers to see the analysis.</p>}
-        </section>
-      )}
-      <div className="premium-footer-panel">
-        <div><strong>{active ? "Your ULTRA PLUS access is verified." : "Unlock the ULTRA PLUS workspace."}</strong><p>{active ? "Advanced formula functions are enabled in Sheets. Other premium capabilities will appear here as they are completed." : "Subscription activation is not available until secure account and payment services are connected. No payment or access is simulated."}</p></div>
-        {!active && <button className="toolbar-button primary-button" onClick={onSignIn}>{accountEmail ? "Check subscription" : "Sign in or create account"}</button>}
-      </div>
-      <p className="premium-free-note">Free access stays intact: your existing spreadsheets, documents, notes and basic file tools are not removed when you are not subscribed.</p>
-    </section>
-  );
+export default function PremiumScreen({active,loading,accountEmail,analysis,onSignIn,onRefresh}:Props){
+ const [currentPlan,setCurrentPlan]=useState<PlanId>("free"),[checkoutEnabled,setCheckoutEnabled]=useState(false),[billingInterval,setBillingInterval]=useState<string|null>(null);
+ const [networks,setNetworks]=useState<Network[]>([]),[networkId,setNetworkId]=useState(""),[plan,setPlan]=useState<"ultra"|"ultra_plus">("ultra");
+ const [invoice,setInvoice]=useState<Invoice|null>(null),[txHash,setTxHash]=useState(""),[paymentStatus,setPaymentStatus]=useState<PaymentStatus|null>(null);
+ const [reviews,setReviews]=useState<Review[]>([]),[reviewInputs,setReviewInputs]=useState<Record<string,{asset:string;destination:string;amount:string;confirmations:string;notes:string;network:string}>>({});
+ const [busy,setBusy]=useState(""),[notice,setNotice]=useState(""),[error,setError]=useState("");
+ const signedIn=Boolean(accountEmail);
+ const refreshNetworks=async()=>{try{const d=await api<{networks:Network[]}>("/api/billing/usdt/networks");setNetworks(d.networks);if(d.networks.length)setNetworkId((old)=>old||d.networks[0].id);}catch{setNetworks([]);}};
+ const refreshReviews=async()=>{try{const d=await api<{reviews:Review[]}>("/api/admin/usdt/reviews");setReviews(d.reviews);setReviewInputs((old)=>{const next={...old};for(const r of d.reviews)if(!next[r.invoice_id])next[r.invoice_id]={asset:r.asset_id,destination:r.receiving_address,amount:r.amount,confirmations:"",notes:"",network:r.network_id};return next;});}catch(e){setReviews([]);if(e instanceof Error&& !e.message.includes("Authorised payment reviewer"))setError(e.message);}};
+ const refreshPayment=async(id:string)=>{const d=await api<PaymentStatus>("/api/billing/usdt/invoices/"+encodeURIComponent(id));setPaymentStatus(d);};
+ useEffect(()=>{if(!API_BASE)return;void Promise.all([api<{checkout_enabled:boolean;billing_interval:string|null}>("/api/plans").then(d=>{setCheckoutEnabled(d.checkout_enabled);setBillingInterval(d.billing_interval);}).catch(()=>setCheckoutEnabled(false)),api<{authenticated:boolean;account?:{entitlements?:{plan?:PlanId}}}>("/api/auth/session").then(d=>{if(d.authenticated)setCurrentPlan(d.account?.entitlements?.plan??"free");}).catch(()=>setCurrentPlan("free")),refreshNetworks()]);},[accountEmail,active]);
+ useEffect(()=>{if(!signedIn)return;void refreshReviews();},[accountEmail]);
+ async function chooseFree(){setBusy("free");setError("");setNotice("");try{await api("/api/account/plan","POST",{plan:"free"});setCurrentPlan("free");setNotice("Free edition selected. Your files remain available.");onRefresh();}catch(e){setError(e instanceof Error?e.message:"Could not update edition.");}finally{setBusy("");}}
+ async function createInvoice(){if(!signedIn){onSignIn();return;}if(!networkId){setError("No USDT network is currently enabled.");return;}setBusy("invoice");setError("");setNotice("");setInvoice(null);setPaymentStatus(null);try{const d=await api<Invoice>("/api/billing/usdt/invoices","POST",{plan,network:networkId});setInvoice(d);setNotice(d.notice);}catch(e){setError(e instanceof Error?e.message:"Could not create invoice.");}finally{setBusy("");}}
+ async function submitHash(){if(!invoice)return;setBusy("submit");setError("");setNotice("");try{const d=await api<{message:string}>("/api/billing/usdt/invoices/"+encodeURIComponent(invoice.invoice_id)+"/submit","POST",{transaction_hash:txHash.trim()});setNotice(d.message);await refreshPayment(invoice.invoice_id);}catch(e){setError(e instanceof Error?e.message:"Could not submit transaction.");}finally{setBusy("");}}
+ async function decide(r:Review,decision:"approve"|"reject"){const v=reviewInputs[r.invoice_id];setBusy("review:"+r.invoice_id);setError("");setNotice("");try{await api("/api/admin/usdt/reviews/"+encodeURIComponent(r.invoice_id)+"/decision","POST",{decision,notes:v.notes,verified:decision==="approve",verified_success:decision==="approve",verified_network:v.network,verified_asset_id:v.asset,verified_destination:v.destination,verified_amount:v.amount,confirmations:Number(v.confirmations)});setNotice("Payment "+(decision==="approve"?"approved; subscription activated.":"rejected.") );await refreshReviews();}catch(e){setError(e instanceof Error?e.message:"Review decision failed.");}finally{setBusy("");}}
+ function setReview(id:string,key:string,value:string){setReviewInputs(old=>({...old,[id]:{...old[id],[key]:value}}));}
+ return <section className="premium-page">
+  <div className="premium-hero"><div><span className="eyebrow">INFINITY SHEETS · SUBSCRIPTION</span><h1>ULTRA <span>PLUS</span></h1><p>More capability for serious work. Your Free workspace remains available whether or not you subscribe.</p></div><div className="premium-status"><span className={active?"premium-status-dot premium-status-active":"premium-status-dot"}/><strong>{loading?"Checking access…":currentPlan==="free"?"Free plan":currentPlan==="ultra"?"ULTRA active":"ULTRA PLUS active"}</strong><small>{accountEmail||"Sign in to connect your account"}</small></div></div>
+  <section className="premium-feature-grid" aria-label="Choose your edition">
+   <article className="premium-feature-card"><span className="premium-feature-state">FREE</span><h3>Free</h3><p>$0 · Core spreadsheets, documents and notes. Ad-supported, with no interruptions while working.</p><button className="toolbar-button" disabled={!signedIn||busy!==""||currentPlan==="free"} onClick={()=>void chooseFree()}>{busy==="free"?"Saving…":currentPlan==="free"?"Current edition":"Choose Free"}</button></article>
+   <article className="premium-feature-card"><span className="premium-feature-state">ULTRA</span><h3>ULTRA</h3><p>$5/month · Ad-free workspace while your subscription is active.</p><button className="toolbar-button" disabled={!signedIn||busy!==""||currentPlan==="ultra"||!checkoutEnabled} onClick={()=>{setPlan("ultra");document.getElementById("usdt-checkout")?.scrollIntoView({behavior:"smooth"});}}>{currentPlan==="ultra"?"Current edition":"Pay with USDT"}</button></article>
+   <article className="premium-feature-card"><span className="premium-feature-state">ULTRA PLUS</span><h3>ULTRA PLUS</h3><p>$10/month · Ad-free workspace and the available advanced formula and analysis pack.</p><button className="toolbar-button primary-button" disabled={!signedIn||busy!==""||currentPlan==="ultra_plus"||!checkoutEnabled} onClick={()=>{setPlan("ultra_plus");document.getElementById("usdt-checkout")?.scrollIntoView({behavior:"smooth"});}}>Pay with USDT</button></article>
+  </section>
+  <p className="premium-free-note">Billing interval: {billingInterval??"monthly"}. Paid checkout availability is controlled by server configuration. A verified payment is required before paid access activates.</p>
+  {notice&&<p className="auth-message auth-success" role="status">{notice}</p>}{error&&<p className="auth-message auth-error" role="alert">{error}</p>}
+  <section className="usdt-panel" id="usdt-checkout"><div className="premium-section-heading"><div><h2>Pay with USDT</h2><p>Choose a supported network. Payment review is manual and may take several minutes.</p></div><span className="premium-analysis-count">{networks.length} enabled networks</span></div>
+   {!signedIn?<p>Sign in to create a payment invoice. <button className="toolbar-button" onClick={onSignIn}>Sign in</button></p>:networks.length===0?<p className="premium-free-note">USDT payments are not available yet. Networks remain disabled until their receiving addresses, official asset identifiers and test transfers are verified.</p>:<div className="usdt-form-grid">
+    <label>Edition<select value={plan} onChange={e=>setPlan(e.target.value as "ultra"|"ultra_plus")}><option value="ultra">ULTRA — $5/month</option><option value="ultra_plus">ULTRA PLUS — $10/month</option></select></label>
+    <label>USDT network<select value={networkId} onChange={e=>setNetworkId(e.target.value)}>{networks.map(n=><option key={n.id} value={n.id}>{n.label}</option>)}</select></label>
+    <button className="toolbar-button primary-button" disabled={busy!==""} onClick={()=>void createInvoice()}>{busy==="invoice"?"Creating invoice…":"Create USDT invoice"}</button>
+   </div>}
+   {invoice&&<div className="usdt-invoice"><h3>Payment invoice</h3><dl><div><dt>Amount</dt><dd>{invoice.amount} {invoice.currency}</dd></div><div><dt>Network</dt><dd>{invoice.network}</dd></div><div><dt>Required asset identifier</dt><dd className="usdt-break">{invoice.asset_id}</dd></div><div><dt>Receiving address</dt><dd className="usdt-break">{invoice.receiving_address}</dd></div><div><dt>Invoice reference</dt><dd>{invoice.reference}</dd></div></dl><p>{invoice.notice}</p><label>Transaction hash<input value={txHash} onChange={e=>setTxHash(e.target.value)} placeholder="Paste transaction hash after sending USDT"/></label><button className="toolbar-button primary-button" disabled={busy!==""||txHash.trim().length<32} onClick={()=>void submitHash()}>{busy==="submit"?"Submitting…":"Submit transaction for review"}</button></div>}
+   {paymentStatus&&<div className="usdt-invoice"><h3>Payment status: {paymentStatus.payment_status.replaceAll("_"," ")}</h3><p>Invoice: {paymentStatus.invoice_status}. Your subscription remains inactive until payment is approved.</p>{paymentStatus.review_notes&&<p>Reviewer note: {paymentStatus.review_notes}</p>}</div>}
+  </section>
+  <section className="premium-analysis"><div className="premium-section-heading"><div><h2>Premium workspace features</h2><p>Feature availability is controlled by your verified subscription.</p></div><button className="toolbar-button" onClick={onRefresh} disabled={loading}>Refresh access</button></div><div className="premium-feature-grid">{features.map(f=><article className="premium-feature-card" key={f.title}><span className="premium-feature-state">{f.status}</span><h3>{f.title}</h3><p>{f.description}</p></article>)}</div></section>
+  {active&&<section className="premium-analysis"><div className="premium-section-heading"><div><h2>Live worksheet analysis</h2><p>Calculated from numeric values in your active worksheet.</p></div><span className="premium-analysis-count">{analysis.numericCells} numeric cells</span></div>{analysis.numericCells?<div className="premium-metric-grid">{[["SUM",analysis.sum],["AVERAGE",analysis.average],["MEDIAN",analysis.median],["MINIMUM",analysis.minimum],["MAXIMUM",analysis.maximum],["STD. DEVIATION",analysis.standardDeviation]].map(([label,value])=><article key={String(label)}><small>{label}</small><strong>{Number(value).toLocaleString(undefined,{maximumFractionDigits:2})}</strong></article>)}</div>:<p className="premium-analysis-empty">No numeric values found in the active worksheet yet.</p>}</section>}
+  {signedIn&&<section className="usdt-panel"><div className="premium-section-heading"><div><h2>Payment reviewer console</h2><p>Restricted to accounts explicitly listed in USDT_REVIEWER_EMAILS.</p></div><button className="toolbar-button" onClick={()=>void refreshReviews()}>Refresh queue</button></div><p className="premium-free-note">Only approve after independently checking the correct chain explorer/RPC, successful status, exact token identifier, destination, received amount and required finality. A submitted hash or screenshot is not proof.</p>{reviews.length===0?<p className="premium-free-note">No pending USDT reviews, or this account is not authorised to review payments.</p>:reviews.map(r=><article className="usdt-review-card" key={r.invoice_id}><div className="premium-section-heading"><div><h3>{r.network_label} · {r.plan.toUpperCase()}</h3><p>{r.email} · {r.amount} {r.currency} · {new Date(r.submitted_at).toLocaleString()}</p></div><span className="premium-feature-state">Awaiting review</span></div><dl><div><dt>Transaction hash</dt><dd className="usdt-break">{r.tx_hash}</dd></div><div><dt>Destination</dt><dd className="usdt-break">{r.receiving_address}</dd></div><div><dt>Expected asset identifier</dt><dd className="usdt-break">{r.asset_id}</dd></div></dl><div className="usdt-form-grid"><label>Verified network ID<input value={reviewInputs[r.invoice_id]?.network??r.network_id} onChange={e=>setReview(r.invoice_id,"network",e.target.value)}/></label><label>Verified asset identifier<input value={reviewInputs[r.invoice_id]?.asset??r.asset_id} onChange={e=>setReview(r.invoice_id,"asset",e.target.value)}/></label><label>Verified destination<input value={reviewInputs[r.invoice_id]?.destination??r.receiving_address} onChange={e=>setReview(r.invoice_id,"destination",e.target.value)}/></label><label>Exact received amount<input value={reviewInputs[r.invoice_id]?.amount??r.amount} onChange={e=>setReview(r.invoice_id,"amount",e.target.value)}/></label><label>Confirmed blocks/confirmations<input type="number" min="1" value={reviewInputs[r.invoice_id]?.confirmations??""} onChange={e=>setReview(r.invoice_id,"confirmations",e.target.value)}/></label><label>Review notes<input value={reviewInputs[r.invoice_id]?.notes??""} onChange={e=>setReview(r.invoice_id,"notes",e.target.value)} placeholder="Evidence checked and decision reason"/></label></div><div className="usdt-review-actions"><button className="toolbar-button" disabled={busy!==""} onClick={()=>void decide(r,"reject")}>Reject</button><button className="toolbar-button primary-button" disabled={busy!==""||!reviewInputs[r.invoice_id]?.confirmations||!reviewInputs[r.invoice_id]?.notes} onClick={()=>void decide(r,"approve")}>{busy==="review:"+r.invoice_id?"Saving…":"Approve and activate subscription"}</button></div></article>)}</section>}
+  <p className="premium-free-note">Free access remains available. Account verification does not decrypt private files. Never provide a wallet recovery phrase, private key or wallet password.</p>
+ </section>;
 }
