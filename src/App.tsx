@@ -40,8 +40,15 @@ function loadWorkbook(): Workbook {
   return initialWorkbook();
 }
 const loadNotes = (): Note[] => {
-  try { const value = JSON.parse(localStorage.getItem(NOTES_KEY) ?? "[]"); return Array.isArray(value) ? value : []; }
-  catch { return []; }
+  try {
+    const value = JSON.parse(localStorage.getItem(NOTES_KEY) ?? "[]");
+    if (!Array.isArray(value)) return [];
+    return value.map((note) => {
+      const body = String(note.body ?? "");
+      const isHtml = /<(p|div|h[1-6]|ul|ol|li|strong|em|u|br|span|font|table)(\\s|>)/i.test(body);
+      return { ...note, body: isHtml ? body : body.split("\\n").map((line) => "<p>" + escapeHtml(line) + "</p>").join("") };
+    });
+  } catch { return []; }
 };
 const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const loadOffice = (): OfficeDocument => {
@@ -65,7 +72,7 @@ export default function App() {
   const [notes, setNotes] = useState<Note[]>(loadNotes);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [office, setOffice] = useState<OfficeDocument>(loadOffice);
-  const officeEditorRef = useRef<HTMLDivElement>(null);
+  const officeEditorRef = useRef<HTMLDivElement>(null);\n  const noteEditorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeSheet = workbook.sheets.find((sheet) => sheet.id === workbook.activeSheetId) ?? workbook.sheets[0];
   const cells = activeSheet.cells;
@@ -88,7 +95,7 @@ export default function App() {
   useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
   useEffect(() => { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }, [notes]);
   useEffect(() => { localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [office]);
-  useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);
+  useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);\n  useEffect(() => { if (view === "notes" && noteEditorRef.current) noteEditorRef.current.innerHTML = activeNote?.body ?? ""; }, [view, activeNoteId]);
 
   const updateCell = (address: string, value: string) => {
     setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => sheet.id === current.activeSheetId ? { ...sheet, cells: { ...sheet.cells, [address]: value } } : sheet) }));
@@ -164,9 +171,31 @@ export default function App() {
     else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) { setSelected(address); setDraft(event.key); setEditing(true); }
   };
   const formatDocument = (command: string, value?: string) => {
-    officeEditorRef.current?.focus();
+    const editor = view === "notes" ? noteEditorRef.current : officeEditorRef.current;
+    editor?.focus();
     document.execCommand(command, false, value);
-    if (officeEditorRef.current) setOffice((current) => ({ ...current, body: officeEditorRef.current!.innerHTML }));
+    if (view === "notes" && editor && activeNoteId) updateActiveNote({ body: editor.innerHTML });
+    else if (editor) setOffice((current) => ({ ...current, body: editor.innerHTML }));
+  };
+  const saveNoteContent = () => {
+    if (noteEditorRef.current && activeNoteId) updateActiveNote({ body: noteEditorRef.current.innerHTML });
+  };
+  const applyFontSize = (size: string) => {
+    const editor = view === "notes" ? noteEditorRef.current : officeEditorRef.current;
+    if (!editor) return;
+    editor.focus();
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    if (!editor.contains(range.commonAncestorContainer)) return;
+    const span = document.createElement("span");
+    span.style.fontSize = size + "px";
+    try { range.surroundContents(span); }
+    catch { span.appendChild(range.extractContents()); range.insertNode(span); }
+    selection.removeAllRanges();
+    const nextRange = document.createRange(); nextRange.selectNodeContents(span); selection.addRange(nextRange);
+    if (view === "notes" && activeNoteId) updateActiveNote({ body: editor.innerHTML });
+    else setOffice((current) => ({ ...current, body: editor.innerHTML }));
   };
   const saveOfficeContent = () => {
     if (officeEditorRef.current) setOffice((current) => ({ ...current, body: officeEditorRef.current!.innerHTML }));
