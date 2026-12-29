@@ -33,6 +33,9 @@ export async function encryptLegacyWorkspace(
   snapshot: Record<string, string> = readLegacyWorkspace()
 ): Promise<LegacyEncryptedRecord[]> {
   const records: LegacyEncryptedRecord[] = [];
+  const metadataId = "vault-meta";
+  const metadata = await encryptWorkspaceObject(dataKey, metadataId, { formatVersion: 1, createdAt: new Date().toISOString() });
+  records.push({ objectId: metadataId, envelope: { ...metadata, wrappedKey: JSON.stringify(backup.keyEnvelope), recoveryEnvelope: backup.recoveryEnvelope } });
   for (const [key, rawValue] of Object.entries(snapshot)) {
     if (!LEGACY_KEYS.includes(key as typeof LEGACY_KEYS[number])) throw new Error("Unexpected legacy storage key.");
     const objectId = "legacy-" + Array.from(new TextEncoder().encode(key)).map((v) => v.toString(16).padStart(2, "0")).join("");
