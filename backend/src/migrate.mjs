@@ -12,7 +12,7 @@ try {
     const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
     await pool.query(sql);
   }
-  process.stdout.write("INFINITY SHEETS database migrations applied.\\n");
+  process.stdout.write("INFINITY SHEETS database migrations applied.\n");
 } finally {
   await pool.end();
 }
