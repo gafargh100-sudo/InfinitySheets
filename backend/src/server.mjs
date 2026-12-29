@@ -44,7 +44,7 @@ function sessionCookie(res, token, csrf) {
 }
 async function createSession(accountId, res) {
   const token = randomToken();
-  const csrf = randomToken(24);
+  const csrf = keyedHash("csrf:" + token, process.env.SESSION_SECRET);
   await pool.query("INSERT INTO sessions(token_hash,account_id,csrf_hash,expires_at) VALUES($1,$2,$3,now()+interval '30 days')", [keyedHash(token, process.env.SESSION_SECRET), accountId, sha256(csrf)]);
   sessionCookie(res, token);
 }
@@ -154,10 +154,8 @@ app.get("/api/auth/session", auth, async (req, res, next) => {
 });
 app.get("/api/auth/csrf", auth, async (req, res, next) => {
   try {
-    const token = randomToken(24);
-    const digest = sha256(token);
-    await pool.query("UPDATE sessions SET csrf_hash=$1 WHERE token_hash=$2", [digest, req.sessionHash]);
-    req.sessionCsrfHash = digest;
+    const sessionToken = parseCookies(req.headers.cookie).infinity_session;
+    const token = keyedHash("csrf:" + sessionToken, process.env.SESSION_SECRET);
     res.json({ csrf_token: token });
   } catch (error) { next(error); }
 });
