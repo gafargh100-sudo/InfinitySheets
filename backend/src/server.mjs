@@ -294,7 +294,7 @@ app.get("/api/billing/usdt/invoices/:invoiceId", auth, async (req, res, next) =>
 app.get("/api/admin/usdt/reviews", auth, async (req, res, next) => {
   try {
     if (!isReviewer(req.account.email)) return res.status(403).json({ error: "Authorised payment reviewer access required." });
-    const result = await pool.query("SELECT p.invoice_id,i.account_id,a.email,i.plan,i.amount_minor,i.currency,p.network_id,p.network_label,p.asset_id,p.receiving_address,p.amount,p.tx_hash,p.submitted_at,p.status FROM manual_usdt_payments p JOIN invoices i ON i.id=p.invoice_id JOIN accounts a ON a.id=i.account_id WHERE p.status='submitted' ORDER BY p.submitted_at ASC LIMIT 200");
+    const result = await pool.query("SELECT p.invoice_id,i.account_id,a.email,i.plan,i.amount_minor,i.currency,p.network_id,p.network_label,p.asset_id,p.receiving_address,p.amount,p.confirmations_required,p.tx_hash,p.submitted_at,p.status FROM manual_usdt_payments p JOIN invoices i ON i.id=p.invoice_id JOIN accounts a ON a.id=i.account_id WHERE p.status='submitted' ORDER BY p.submitted_at ASC LIMIT 200");
     res.json({ reviews: result.rows });
   } catch (error) { next(error); }
 });
