@@ -236,10 +236,11 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
     });
 
     await t.test("rejection does not activate a subscription", async () => {
-      const rejectedInvoice = await invoice(other, "ultra_plus");
+      const rejectBuyer = await account("buyer-three@example.test");
+      const rejectedInvoice = await invoice(rejectBuyer, "ultra_plus");
       assert.equal(rejectedInvoice.status, 201);
       const hash = "c".repeat(64);
-      const submit = await request(`/api/billing/usdt/invoices/${rejectedInvoice.body.invoice_id}/submit`, other, { method: "POST", body: { transaction_hash: hash } });
+      const submit = await request(`/api/billing/usdt/invoices/${rejectedInvoice.body.invoice_id}/submit`, rejectBuyer, { method: "POST", body: { transaction_hash: hash } });
       assert.equal(submit.status, 200);
       const rejected = await request(`/api/admin/usdt/reviews/${rejectedInvoice.body.invoice_id}/decision`, reviewer, { method: "POST", body: { decision: "reject", notes: "Payment could not be verified." } });
       assert.equal(rejected.status, 200);
@@ -247,7 +248,7 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
       const [invoiceRow, paymentRow, subs] = await Promise.all([
         pool.query("SELECT status FROM invoices WHERE id=$1", [rejectedInvoice.body.invoice_id]),
         pool.query("SELECT status FROM manual_usdt_payments WHERE invoice_id=$1", [rejectedInvoice.body.invoice_id]),
-        pool.query("SELECT id FROM subscriptions WHERE account_id=$1 AND status='active'", [other.id]),
+        pool.query("SELECT id FROM subscriptions WHERE account_id=$1 AND status='active'", [rejectBuyer.id]),
       ]);
       assert.equal(invoiceRow.rows[0].status, "failed");
       assert.equal(paymentRow.rows[0].status, "rejected");
