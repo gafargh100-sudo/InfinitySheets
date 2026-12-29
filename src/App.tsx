@@ -58,7 +58,7 @@ export default function App() {
   const [savedAt, setSavedAt] = useState("Saved locally");
   const [notes, setNotes] = useState<Note[]>(loadNotes);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
-  const [office, setOffice] = useState<OfficeDocument>(loadOffice);
+  const [office, setOffice] = useState<OfficeDocument>(loadOffice);\n  const officeEditorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeSheet = workbook.sheets.find((sheet) => sheet.id === workbook.activeSheetId) ?? workbook.sheets[0];
   const cells = activeSheet.cells;
@@ -148,12 +148,51 @@ export default function App() {
   };
   const handleCellKey = (event: KeyboardEvent<HTMLDivElement>, address: string) => {
     if (event.key === "Enter" || event.key === "F2") { event.preventDefault(); beginEdit(address); }
-    else if (event.key === "ArrowDown") { event.preventDefault(); setSelected(address); moveSelection(1, 0); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); setSelected(address); moveSelection(-1, 0); }
-    else if (event.key === "ArrowLeft") { event.preventDefault(); setSelected(address); moveSelection(0, -1); }
-    else if (event.key === "ArrowRight") { event.preventDefault(); setSelected(address); moveSelection(0, 1); }
+    else if (event.key === "ArrowDown") { event.preventDefault(); moveSelection(1, 0, address); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); moveSelection(-1, 0, address); }
+    else if (event.key === "ArrowLeft") { event.preventDefault(); moveSelection(0, -1, address); }
+    else if (event.key === "ArrowRight") { event.preventDefault(); moveSelection(0, 1, address); }
     else if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); updateCell(address, ""); }
     else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) { setSelected(address); setDraft(event.key); setEditing(true); }
+  };
+  const formatDocument = (command: string, value?: string) => {
+    officeEditorRef.current?.focus();
+    document.execCommand(command, false, value);
+    if (officeEditorRef.current) setOffice((current) => ({ ...current, body: officeEditorRef.current!.innerHTML }));
+  };
+  const saveOfficeContent = () => {
+    if (officeEditorRef.current) setOffice((current) => ({ ...current, body: officeEditorRef.current!.innerHTML }));
+  };
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = filename; anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const exportOffice = (format: "doc" | "html" | "txt") => {
+    const title = office.title.trim() || "Untitled document";
+    const body = officeEditorRef.current?.innerHTML ?? office.body;
+    const safeTitle = title.replace(/[\\\\/:*?"<>|]+/g, "-");
+    if (format === "txt") {
+      const text = officeEditorRef.current?.innerText ?? body.replace(/<[^>]+>/g, " ");
+      downloadBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), safeTitle + ".txt");
+      return;
+    }
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Arial,sans-serif;line-height:1.55;max-width:800px;margin:48px auto;padding:0 24px}h1,h2,h3{line-height:1.2}table{border-collapse:collapse}td,th{border:1px solid #999;padding:6px}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
+    downloadBlob(new Blob([html], { type: format === "doc" ? "application/msword" : "text/html" }), safeTitle + (format === "doc" ? ".doc" : ".html"));
+  };
+  const printOffice = () => {
+    saveOfficeContent();
+    const body = officeEditorRef.current?.innerHTML ?? office.body;
+    const popup = window.open("", "_blank", "noopener,noreferrer");
+    if (!popup) return;
+    popup.document.write(`<!doctype html><html><head><title>${escapeHtml(office.title)}</title><style>body{font-family:Arial,sans-serif;line-height:1.6;margin:2cm} @media print{body{margin:0}}</style></head><body><h1>${escapeHtml(office.title)}</h1>${body}</body></html>`);
+    popup.document.close(); popup.focus(); popup.print();
+  };
+  const exportCsv = () => {
+    const quote = (value: string) => /[",\\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
+    const lines = Array.from({ length: rowCount }, (_, r) => Array.from({ length: columnCount }, (_, c) => quote(cells[cellAddress(r, c)] ?? "")).join(","));
+    downloadBlob(new Blob(["\\uFEFF" + lines.join("\\r\\n")], { type: "text/csv;charset=utf-8" }), activeSheet.name + ".csv");
   };
   const createNote = () => {
     const note: Note = { id: crypto.randomUUID(), title: "New note", body: "", updatedAt: Date.now() };
@@ -175,7 +214,7 @@ export default function App() {
           <button className={view === "notes" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("notes")}>Notes 📝</button>
         </nav>
         <div className="top-actions">
-          {view === "sheets" && <><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
+          {view === "sheets" && <><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button" onClick={exportCsv}>Export CSV</button><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
         </div>
       </header>
 
