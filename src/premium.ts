@@ -23,7 +23,6 @@ export async function getAccountSession(): Promise<SessionResponse | null> {
 
 export function hasActiveUltraPlus(session: SessionResponse | null): boolean {
   return session?.authenticated === true
-    && session.plan === "ultra_plus"
-    && session.subscription?.status === "active"
-    && session.entitlements?.ultra_plus === true;
+    && (session.account?.entitlements?.plan === "ultra_plus" || session.plan === "ultra_plus")
+    && (session.account?.entitlements?.ultra_plus === true || session.entitlements?.ultra_plus === true);
 }
