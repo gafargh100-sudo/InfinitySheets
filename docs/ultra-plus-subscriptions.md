@@ -30,9 +30,10 @@ The frontend deliberately fails closed if the endpoint is unavailable or the res
 - ULTRA PLUS workspace and subscription status display.
 - Statistical formula pack: `COUNT`, `SUMSQ`, `STDEV`, `STDEVP`, `VAR`, `VARP`, `LARGE`, `SMALL`, `GEOMEAN`, and `HARMEAN`.
 - Formula engine returns `#PREMIUM!` for these functions without a verified ULTRA PLUS entitlement.
+- Live worksheet analysis: numeric-cell count, sum, average, median, minimum, maximum and population standard deviation for the active sheet.
 
 ### Further premium work
-- Advanced data analysis and workbook insights.
+- Further advanced data analysis and workbook insights beyond the initial live statistical summary.
 - Expanded document production and export workflows.
 - Enhanced file workspace capabilities.
 - Account-backed cloud storage and cross-device sync.
