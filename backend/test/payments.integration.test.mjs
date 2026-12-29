@@ -111,7 +111,7 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
         version: 1,
         algorithm: "xchacha20-poly1305",
         nonce: "dGVzdC1ub25jZS0xMjM0NTY3ODkwMTIzNDU2",
-        ciphertext: "Y2lwaGVydGV4dC1vbmx5",
+        ciphertext: Buffer.from(plaintextMarker, "utf8").toString("base64"),
         wrappedKey: JSON.stringify({ version: 1, kdf: "scrypt", wrappedKey: "wrapped-key-only" }),
       };
       const saved = await request(`/api/workspace/objects/${objectId}`, buyer, { method: "PUT", body: { envelope } });
