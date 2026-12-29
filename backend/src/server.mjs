@@ -18,7 +18,7 @@ if (production && missing.length) throw new Error(`Missing required production c
 if (production && !process.env.RESEND_API_KEY && !(process.env.MAIL_HOST && process.env.MAIL_USER && process.env.MAIL_PASSWORD)) {
   throw new Error("Configure RESEND_API_KEY or complete SMTP credentials for transactional email.");
 }
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === "disable" ? false : { rejectUnauthorized: true }, max: 10, idleTimeoutMillis: 30000 });
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === "disable" ? false : { rejectUnauthorized: process.env.PGSSL === "verify-full", ...(process.env.PGSSL_CA ? { ca: process.env.PGSSL_CA } : {}) }, max: 10, idleTimeoutMillis: 30000 });
 const mailer = process.env.MAIL_HOST ? nodemailer.createTransport({ host: process.env.MAIL_HOST, port: Number(process.env.MAIL_PORT || 587), secure: process.env.MAIL_SECURE === "true", auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASSWORD } }) : null;
 
 async function sendVerificationEmail(email, code) {
