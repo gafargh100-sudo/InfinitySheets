@@ -276,7 +276,15 @@ app.post("/api/billing/usdt/invoices/:invoiceId/submit", auth, csrf, async (req,
       const found = await client.query("SELECT i.id,i.account_id,i.status,p.network_id,p.status AS payment_status FROM invoices i JOIN manual_usdt_payments p ON p.invoice_id=i.id WHERE i.id=$1 FOR UPDATE OF i,p", [req.params.invoiceId]);
       if (!found.rowCount || found.rows[0].account_id !== req.account.account_id) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Invoice not found." }); }
       if (found.rows[0].status !== "pending" || found.rows[0].payment_status !== "awaiting_payment") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This invoice is no longer accepting payment submissions." }); }
-      await client.query("UPDATE manual_usdt_payments SET tx_hash=$1,status='submitted',submitted_at=now() WHERE invoice_id=$2", [txHash, req.params.invoiceId]);
+      try {
+        await client.query("UPDATE manual_usdt_payments SET tx_hash=$1,status='submitted',submitted_at=now() WHERE invoice_id=$2", [txHash, req.params.invoiceId]);
+      } catch (error) {
+        if (error?.code === "23505") {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "This transaction hash has already been submitted for this network." });
+        }
+        throw error;
+      }
       await client.query("INSERT INTO audit_events(account_id,event_type,metadata) VALUES($1,'billing.usdt_tx_submitted',$2)", [req.account.account_id, JSON.stringify({ invoice_id: req.params.invoiceId, network: found.rows[0].network_id, tx_hash: txHash })]);
       await client.query("COMMIT");
     } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
