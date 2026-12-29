@@ -283,6 +283,14 @@ app.post("/api/billing/usdt/invoices/:invoiceId/submit", auth, csrf, async (req,
     res.json({ submitted: true, status: "under_review", message: "Transaction submitted. Verification may take several minutes. Your subscription remains inactive until verification is complete." });
   } catch (error) { next(error); }
 });
+app.get("/api/billing/usdt/invoices/:invoiceId", auth, async (req, res, next) => {
+  try {
+    const result = await pool.query("SELECT i.id,i.plan,i.amount_minor,i.currency,i.status AS invoice_status,i.created_at,p.network_id,p.network_label,p.asset_id,p.receiving_address,p.amount,p.tx_hash,p.status AS payment_status,p.submitted_at,p.reviewed_at,p.review_notes FROM invoices i JOIN manual_usdt_payments p ON p.invoice_id=i.id WHERE i.id=$1 AND i.account_id=$2", [req.params.invoiceId, req.account.account_id]);
+    if (!result.rowCount) return res.status(404).json({ error: "Invoice not found." });
+    const row = result.rows[0];
+    res.json({ invoice_id: row.id, plan: row.plan, amount: row.amount, currency: row.currency, invoice_status: row.invoice_status, network: row.network_label, network_id: row.network_id, asset_id: row.asset_id, receiving_address: row.receiving_address, transaction_hash: row.tx_hash, payment_status: row.payment_status, submitted_at: row.submitted_at, reviewed_at: row.reviewed_at, review_notes: row.review_notes });
+  } catch (error) { next(error); }
+});
 app.get("/api/admin/usdt/reviews", auth, async (req, res, next) => {
   try {
     if (!isReviewer(req.account.email)) return res.status(403).json({ error: "Authorised payment reviewer access required." });
