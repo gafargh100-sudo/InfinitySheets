@@ -16,6 +16,22 @@ describe("formula engine", () => {
     expect(evaluateCell("A1", { A1: "=ROUND(3.14159,2)" })).toBe("3.14");
     expect(evaluateCell("A1", { A1: "=PRODUCT(2,3,4)" })).toBe("24");
   });
+  it("supports advanced math functions", () => {
+    expect(evaluateCell("A1", { A1: "=SQRT(81)" })).toBe("9");
+    expect(evaluateCell("A1", { A1: "=POWER(2,5)" })).toBe("32");
+    expect(evaluateCell("A1", { A1: "=MOD(17,5)" })).toBe("2");
+    expect(evaluateCell("A1", { A1: "=INT(-2.3)" })).toBe("-3");
+    expect(evaluateCell("A1", { A1: "=SIGN(-12)" })).toBe("-1");
+    expect(evaluateCell("A1", { A1: "=PI()" })).toBe(String(Number(Math.PI.toFixed(10))));
+    expect(evaluateCell("A1", { A1: "=EXP(0)" })).toBe("1");
+    expect(evaluateCell("A1", { A1: "=LN(1)" })).toBe("0");
+    expect(evaluateCell("A1", { A1: "=LOG10(1000)" })).toBe("3");
+  });
+  it("returns numeric and argument errors for invalid math", () => {
+    expect(evaluateCell("A1", { A1: "=SQRT(-1)" })).toBe("#NUM!");
+    expect(evaluateCell("A1", { A1: "=MOD(4,0)" })).toBe("#DIV/0!");
+    expect(evaluateCell("A1", { A1: "=POWER(2,9999)" })).toBe("#NUM!");
+  });
   it("detects division by zero", () => {
     expect(evaluateCell("A1", { A1: "=4/0" })).toBe("#DIV/0!");
   });
