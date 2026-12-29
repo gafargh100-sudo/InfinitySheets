@@ -41,9 +41,6 @@ type Token = { type: "number" | "cell" | "name" | "operator"; value: string };
 const ULTRA_PLUS_FUNCTIONS = new Set(["COUNT", "STDEV", "STDEVP", "VAR", "VARP", "LARGE", "SMALL", "SUMSQ", "GEOMEAN", "HARMEAN"]);
 export type FormulaOptions = { ultraPlus?: boolean };
 
-const ULTRA_PLUS_FUNCTIONS = new Set(["COUNT", "STDEV", "STDEVP", "VAR", "VARP", "LARGE", "SMALL", "SUMSQ", "GEOMEAN", "HARMEAN"]);
-export type FormulaOptions = { ultraPlus?: boolean };
-
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
   const pattern = /\s*(?:(\d+(?:\.\d*)?|\.\d+)|([A-Za-z]+[1-9][0-9]*)|([A-Za-z]+)|([()+\-*/, :]))/gy;
