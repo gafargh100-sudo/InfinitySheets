@@ -6,6 +6,8 @@ import FileManager from "./FileManager";
 import AuthScreen from "./AuthScreen";
 import PremiumScreen from "./PremiumScreen";
 import VaultScreen from "./VaultScreen";
+import type { VaultBackup } from "./cryptoVault";
+import { saveEncryptedWorkspace, type WorkspaceSnapshot } from "./workspaceSync";
 import { getAccountSession, hasActiveUltraPlus } from "./premium";
 
 type CellStyle = { bold?: boolean; italic?: boolean; color?: string; background?: string; align?: "left" | "center" | "right"; format?: "general" | "number" | "currency" | "percent" };
@@ -24,6 +26,7 @@ const WORKBOOK_FILES_KEY = "infinity-sheets-workbook-files-v1";
 const ACTIVE_WORKBOOK_KEY = "infinity-sheets-active-workbook-v1";
 const DOCUMENT_FILES_KEY = "infinity-sheets-document-files-v1";
 const ACTIVE_DOCUMENT_KEY = "infinity-sheets-active-document-v1";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\\/$/, "");
 const DEFAULT_ROWS = 40;
 const DEFAULT_COLUMNS = 18;
 const MAX_ROWS = 500;
@@ -142,6 +145,10 @@ export default function App() {
   const [readOnly, setReadOnly] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [accountEmail, setAccountEmail] = useState("");
+  const [vaultKey, setVaultKey] = useState<Uint8Array | null>(null);
+  const [vaultBackup, setVaultBackup] = useState<Pick<VaultBackup, "keyEnvelope" | "recoveryEnvelope"> | null>(null);
+  const [cloudSyncEnabled, setCloudSyncEnabled] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState("Cloud sync off");
   const [selected, setSelected] = useState("A1");
   const [editing, setEditing] = useState(false);
   const [formulaEditing, setFormulaEditing] = useState(false);
@@ -191,6 +198,18 @@ export default function App() {
   useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
   useEffect(() => { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }, [notes]);
   useEffect(() => { localStorage.setItem(DOCUMENT_FILES_KEY, JSON.stringify(documentFiles)); localStorage.setItem(ACTIVE_DOCUMENT_KEY, activeDocumentFile.id); localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [documentFiles, activeDocumentFile.id, office]);
+  useEffect(() => () => { vaultKey?.fill(0); }, [vaultKey]);
+  useEffect(() => {
+    if (!cloudSyncEnabled || !vaultKey || !vaultBackup || !accountEmail || !API_BASE) return;
+    const snapshot: WorkspaceSnapshot = { version: 1, workbookFiles, activeWorkbookId, documentFiles, activeDocumentId, notes };
+    const timer = window.setTimeout(() => {
+      setCloudSyncStatus("Saving encrypted copy…");
+      void saveEncryptedWorkspace(API_BASE, vaultKey, vaultBackup, snapshot)
+        .then(() => setCloudSyncStatus("Saved to encrypted cloud"))
+        .catch(() => setCloudSyncStatus("Cloud save failed · local copy preserved"));
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [cloudSyncEnabled, vaultKey, vaultBackup, accountEmail, workbookFiles, activeWorkbookId, documentFiles, activeDocumentId, notes]);
   useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);
   useEffect(() => {
     readFontBlobs().then(async (fonts) => {
@@ -203,6 +222,20 @@ export default function App() {
     }).catch(() => { /* Font storage may be unavailable in private browsing. */ });
   }, []);
   useEffect(() => { if (view === "notes" && noteEditorRef.current) noteEditorRef.current.innerHTML = activeNote?.body ?? ""; }, [view, activeNoteId]);
+
+  const enableCloudSync = (key: Uint8Array, backup: Pick<VaultBackup, "keyEnvelope" | "recoveryEnvelope">, snapshot?: WorkspaceSnapshot) => {
+    if (snapshot) {
+      if (snapshot.workbookFiles.length) setWorkbookFiles(snapshot.workbookFiles as WorkbookFile[]);
+      if (snapshot.documentFiles.length) setDocumentFiles(snapshot.documentFiles as DocumentFile[]);
+      setNotes(snapshot.notes as Note[]);
+      if (snapshot.activeWorkbookId) setActiveWorkbookId(snapshot.activeWorkbookId);
+      if (snapshot.activeDocumentId) setActiveDocumentId(snapshot.activeDocumentId);
+    }
+    setVaultKey(key);
+    setVaultBackup(backup);
+    setCloudSyncEnabled(true);
+    setCloudSyncStatus("Preparing encrypted cloud sync…");
+  };
 
   const refreshPremium = async () => {
     setPremiumLoading(true);
@@ -436,7 +469,7 @@ export default function App() {
     setNotes((current) => current.map((note) => note.id === activeNoteId ? { ...note, ...patch, updatedAt: Date.now() } : note));
   };
 
-  if (authOpen) return <AuthScreen onClose={() => setAuthOpen(false)} onAuthenticated={(email) => { setAccountEmail(email); setAuthOpen(false); void refreshPremium(); }} />;
+  if (authOpen) return <AuthScreen onClose={() => setAuthOpen(false)} onAuthenticated={(email) => { setVaultKey(null); setVaultBackup(null); setCloudSyncEnabled(false); setCloudSyncStatus("Cloud sync off"); setAccountEmail(email); setAuthOpen(false); void refreshPremium(); }} />;
 
   return (
     <main className={readOnly ? "app-shell read-only-mode" : "app-shell"}>
@@ -454,7 +487,7 @@ export default function App() {
         <div className="top-actions">
           <button className="toolbar-button" onClick={() => setAuthOpen(true)}>{accountEmail || "Sign in"}</button>
           {view !== "files" && <button className="toolbar-button" onClick={() => setReadOnly((value) => !value)}>{readOnly ? "Enable editing" : "Read only"}</button>}
-          {view === "sheets" && <><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button" onClick={exportCsv}>Export CSV</button><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
+          {view === "sheets" && <><span className="save-status"><i />{savedAt} · {cloudSyncStatus}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button" onClick={exportCsv}>Export CSV</button><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
         </div>
       </header>
 
@@ -558,7 +591,7 @@ export default function App() {
         </div>
       </section></fieldset>}
       {view === "premium" && <PremiumScreen active={premiumActive} loading={premiumLoading} accountEmail={accountEmail} analysis={premiumAnalysis} onSignIn={() => setAuthOpen(true)} onRefresh={() => { void refreshPremium(); }} />}
-      {view === "vault" && <VaultScreen accountEmail={accountEmail} onSignIn={() => setAuthOpen(true)} />}
+      {view === "vault" && <VaultScreen accountEmail={accountEmail} onSignIn={() => setAuthOpen(true)} onEnableCloudSync={enableCloudSync} />}
       {view === "files" && <FileManager linkedFiles={linkedFiles} onOpenLinked={(file, mode) => { setReadOnly(mode === "view"); if (file.kind === "spreadsheet") { setActiveWorkbookId(file.id); setView("sheets"); } else if (file.kind === "document") { setActiveDocumentId(file.id); setView("office"); } else { setActiveNoteId(file.id); setView("notes"); } }} onRenameLinked={(file, name) => { if (file.kind === "spreadsheet") setWorkbookFiles((current) => current.map((item) => item.id === file.id ? { ...item, name, updatedAt: Date.now() } : item)); else if (file.kind === "document") setDocumentFiles((current) => current.map((item) => item.id === file.id ? { ...item, title: name, updatedAt: Date.now() } : item)); else setNotes((current) => current.map((note) => note.id === file.id ? { ...note, title: name, updatedAt: Date.now() } : note)); }} onDeleteLinked={(file) => { if (file.kind === "spreadsheet") { const remaining = workbookFiles.filter((item) => item.id !== file.id); const next = remaining.length ? remaining : [{ id: crypto.randomUUID(), name: "Untitled workbook", workbook: emptyWorkbook(), updatedAt: Date.now() }]; setWorkbookFiles(next); if (activeWorkbookId === file.id) setActiveWorkbookId(next[0].id); setSelected("A1"); } else if (file.kind === "document") { const remaining = documentFiles.filter((item) => item.id !== file.id); const next = remaining.length ? remaining : [{ id: crypto.randomUUID(), title: "Untitled document", body: "", updatedAt: Date.now() }]; setDocumentFiles(next); if (activeDocumentId === file.id) setActiveDocumentId(next[0].id); } else { setNotes((current) => current.filter((note) => note.id !== file.id)); if (activeNoteId === file.id) setActiveNoteId(null); } }} onDuplicateLinked={(file) => { if (file.kind === "spreadsheet") { const original = workbookFiles.find((item) => item.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), name: original.name + " copy", workbook: (() => { const sheets = original.workbook.sheets.map((sheet) => ({ ...sheet, id: crypto.randomUUID(), cells: { ...sheet.cells }, styles: { ...(sheet.styles ?? {}) } })); return { ...original.workbook, sheets, activeSheetId: sheets[0].id }; })(), updatedAt: Date.now() }; setWorkbookFiles((current) => [...current, copy]); return copy.id; } } else if (file.kind === "document") { const original = documentFiles.find((item) => item.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), title: original.title + " copy", updatedAt: Date.now() }; setDocumentFiles((current) => [...current, copy]); return copy.id; } } else { const original = notes.find((note) => note.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), title: original.title + " copy", updatedAt: Date.now() }; setNotes((current) => [copy, ...current]); return copy.id; } } return undefined; }} onCreateSpreadsheet={() => { setReadOnly(false); const file = { id: crypto.randomUUID(), name: "Untitled workbook", workbook: emptyWorkbook(), updatedAt: Date.now() }; setWorkbookFiles((current) => [...current, file]); setActiveWorkbookId(file.id); setView("sheets"); }} onCreateDocument={() => { setReadOnly(false); const file = { id: crypto.randomUUID(), title: "Untitled document", body: "", updatedAt: Date.now() }; setDocumentFiles((current) => [...current, file]); setActiveDocumentId(file.id); setView("office"); }} onCreateNote={() => { setReadOnly(false); const note = { id: crypto.randomUUID(), title: "New note", body: "", updatedAt: Date.now() }; setNotes((current) => [note, ...current]); setActiveNoteId(note.id); setView("notes"); }} onImportSpreadsheet={(file, mode) => { setReadOnly(mode === "view"); const workbookFile = { id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, "") || "Imported workbook", workbook: emptyWorkbook(), updatedAt: Date.now() }; setWorkbookFiles((current) => [...current, workbookFile]); setActiveWorkbookId(workbookFile.id); void importXlsx(file, workbookFile.id, true); setView("sheets"); }} onImportDocument={(file, mode) => { setReadOnly(mode === "view"); void importDocument(file); }} />}
     </main>
   );
