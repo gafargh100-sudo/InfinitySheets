@@ -16,12 +16,20 @@ if (production && missing.length) throw new Error(`Missing required production c
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === "disable" ? false : { rejectUnauthorized: true }, max: 10, idleTimeoutMillis: 30000 });
 const mailer = process.env.MAIL_HOST ? nodemailer.createTransport({ host: process.env.MAIL_HOST, port: Number(process.env.MAIL_PORT || 587), secure: process.env.MAIL_SECURE === "true", auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASSWORD } }) : null;
 const appOrigin = process.env.APP_ORIGIN || "http://localhost:5173";
+if (production) {
+  const parsedOrigin = new URL(appOrigin);
+  if (parsedOrigin.protocol !== "https:" || parsedOrigin.origin !== appOrigin) throw new Error("APP_ORIGIN must be an exact HTTPS origin.");
+  if (process.env.SESSION_SECRET.length < 32 || process.env.OTP_SECRET.length < 32) throw new Error("SESSION_SECRET and OTP_SECRET must each be at least 32 characters.");
+  const googleSettings = [process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.GOOGLE_REDIRECT_URI];
+  if (googleSettings.some(Boolean) && !googleSettings.every(Boolean)) throw new Error("Google OAuth requires client ID, client secret and redirect URI together.");
+  const paymentSettings = [process.env.FLW_SECRET_KEY, process.env.FLW_SECRET_HASH, process.env.FLW_REDIRECT_URL];
+  if (paymentSettings.some(Boolean) && !paymentSettings.every(Boolean)) throw new Error("Flutterwave requires secret key, secret hash and redirect URL together.");
+}
 const cookieSecure = production;
 const sessionDays = 30;
 const prices = { ultra: 500, ultra_plus: 1000 };
 const currency = "USD";
 const interval = process.env.BILLING_INTERVAL;
-const allowedPlans = ["free", "ultra", "ultra_plus"];
 
 app.disable("x-powered-by");
 app.set("trust proxy", production ? 1 : false);
@@ -72,7 +80,10 @@ async function entitlements(accountId) {
 }
 function safeProfile(account, rights) { return { email: account.email, entitlements: rights }; }
 
-app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "infinity-sheets-api" }));
+app.get("/api/health", async (_req, res) => {
+  try { await pool.query("SELECT 1"); res.json({ status: "ok", service: "infinity-sheets-api" }); }
+  catch { res.status(503).json({ status: "unavailable", service: "infinity-sheets-api" }); }
+});
 app.post("/api/auth/email/send-code", authLimiter, async (req, res, next) => {
   try {
     const email = normaliseEmail(req.body?.email);
