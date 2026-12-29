@@ -52,6 +52,25 @@ describe("encrypted workspace sync", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   }, 30000);
 
+  it("uses relative API paths for same-origin deployments", async () => {
+    const vault = await createVault("workspace-sync-same-origin-test-2026");
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      if (String(input).endsWith("/api/auth/csrf")) return new Response(JSON.stringify({ csrf_token: "same-origin-csrf" }), { status: 200 });
+      return new Response(JSON.stringify({ saved: true }), { status: 200 });
+    }));
+    const snapshot: WorkspaceSnapshot = {
+      version: 1, workbookFiles: [], activeWorkbookId: "",
+      documentFiles: [], activeDocumentId: "", notes: [],
+    };
+    await saveEncryptedWorkspace("", vault.dataKey, vault.backup, snapshot);
+    expect(urls).toEqual([
+      "/api/auth/csrf",
+      "/api/workspace/objects/" + WORKSPACE_STATE_OBJECT_ID,
+    ]);
+  }, 30000);
+
   it("rejects an API error instead of reporting a successful save", async () => {
     const vault = await createVault("workspace-sync-error-test-2026");
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Session expired." }), { status: 401 })));

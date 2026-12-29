@@ -1,4 +1,6 @@
 import express from "express";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { randomInt } from "node:crypto";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -10,11 +12,34 @@ import { cookie, keyedHash, normaliseEmail, parseCookies, randomToken, safeEqual
 const { Pool } = pg;
 const app = express();
 const production = process.env.NODE_ENV === "production";
-const required = ["DATABASE_URL", "APP_ORIGIN", "SESSION_SECRET", "OTP_SECRET", "MAIL_HOST", "MAIL_USER", "MAIL_PASSWORD", "MAIL_FROM"];
+const required = ["DATABASE_URL", "APP_ORIGIN", "SESSION_SECRET", "OTP_SECRET", "MAIL_FROM"];
 const missing = required.filter((key) => !process.env[key]);
 if (production && missing.length) throw new Error(`Missing required production configuration: ${missing.join(", ")}`);
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === "disable" ? false : { rejectUnauthorized: true }, max: 10, idleTimeoutMillis: 30000 });
+if (production && !process.env.RESEND_API_KEY && !(process.env.MAIL_HOST && process.env.MAIL_USER && process.env.MAIL_PASSWORD)) {
+  throw new Error("Configure RESEND_API_KEY or complete SMTP credentials for transactional email.");
+}
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === "disable" ? false : { rejectUnauthorized: process.env.PGSSL === "verify-full", ...(process.env.PGSSL_CA ? { ca: process.env.PGSSL_CA } : {}) }, max: 10, idleTimeoutMillis: 30000 });
 const mailer = process.env.MAIL_HOST ? nodemailer.createTransport({ host: process.env.MAIL_HOST, port: Number(process.env.MAIL_PORT || 587), secure: process.env.MAIL_SECURE === "true", auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASSWORD } }) : null;
+
+async function sendVerificationEmail(email, code) {
+  const subject = "Your INFINITY SHEETS verification code";
+  const message = `Your verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`;
+  if (process.env.RESEND_API_KEY) {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: process.env.MAIL_FROM, to: [email], subject, text: message })
+    });
+    if (!response.ok) throw new Error(`Transactional email delivery failed with status ${response.status}.`);
+    return;
+  }
+  if (mailer) {
+    await mailer.sendMail({ from: process.env.MAIL_FROM, to: email, subject, text: message });
+    return;
+  }
+  if (production) throw new Error("Transactional email is not configured.");
+  console.info("Development verification code:", email, code);
+}
 const appOrigin = process.env.APP_ORIGIN || "http://localhost:5173";
 if (production) {
   const parsedOrigin = new URL(appOrigin);
@@ -109,9 +134,7 @@ app.post("/api/auth/email/send-code", authLimiter, async (req, res, next) => {
     if (previous.rowCount && Date.now() - new Date(previous.rows[0].last_sent_at).getTime() < 60_000) return res.json({ message: "If this address can receive a code, we have sent one." });
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     await pool.query("INSERT INTO email_codes(email,code_hash,expires_at,attempts,last_sent_at) VALUES($1,$2,now()+interval '10 minutes',0,now()) ON CONFLICT(email) DO UPDATE SET code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,last_sent_at=now()", [email, keyedHash(code, process.env.OTP_SECRET)]);
-    if (mailer) await mailer.sendMail({ from: process.env.MAIL_FROM, to: email, subject: "Your INFINITY SHEETS verification code", text: `Your verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.` });
-    else if (production) throw new Error("Transactional email is not configured.");
-    else console.info("Development verification code:", email, code);
+    await sendVerificationEmail(email, code);
     res.json({ message: "If this address can receive a code, we have sent one." });
   } catch (error) { next(error); }
 });
@@ -383,6 +406,12 @@ app.get("/api/workspace/objects", auth, async (req, res, next) => {
 app.delete("/api/workspace/objects/:objectId", auth, csrf, async (req, res, next) => {
   try { await pool.query("DELETE FROM encrypted_objects WHERE account_id=$1 AND object_id=$2", [req.account.id, req.params.objectId]); res.json({ deleted: true }); } catch (error) { next(error); }
 });
+const staticDir = process.env.STATIC_DIR || join(process.cwd(), "public");
+if (existsSync(join(staticDir, "index.html"))) {
+  app.use(express.static(staticDir, { index: false, etag: true, maxAge: production ? "1h" : 0 }));
+  app.get(new RegExp("^(?!/api(?:/|$)).*"), (_req, res) => res.sendFile(join(staticDir, "index.html")));
+}
+
 app.use((error, _req, res, _next) => {
   console.error("API request failed", { name: error?.name, message: production ? "Internal server error" : error?.message });
   if (res.headersSent) return;

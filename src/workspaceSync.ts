@@ -18,7 +18,6 @@ type StoredEnvelope = EncryptedObject & {
 
 function endpoint(apiBase: string, path: string): string {
   const base = apiBase.replace(/\/$/, "");
-  if (!base) throw new Error("Account API is not configured.");
   return base + path;
 }
 

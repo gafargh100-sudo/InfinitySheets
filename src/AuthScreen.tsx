@@ -12,9 +12,6 @@ type ApiResponse = { message?: string; error?: string; verified?: boolean };
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
 async function authRequest(path: string, body: Record<string, unknown>): Promise<ApiResponse> {
-  if (!API_BASE) {
-    throw new Error("Account services are not connected yet. Please try again when INFINITY account services are available.");
-  }
   let csrfHeader: Record<string, string> = {};
   if (path === "/api/marketing/newsletter/subscribe") {
     const csrfResponse = await fetch(`${API_BASE}/api/auth/csrf`, { credentials: "include" });
@@ -46,10 +43,6 @@ export default function AuthScreen({ onClose, onAuthenticated }: AuthScreenProps
 
   const startGoogle = () => {
     setError("");
-    if (!API_BASE) {
-      setError("Google sign-in is not connected yet. Account services must be configured first.");
-      return;
-    }
     window.location.assign(`${API_BASE}/api/auth/google`);
   };
 
