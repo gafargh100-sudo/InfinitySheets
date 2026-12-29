@@ -58,3 +58,12 @@ A follow-up implementation should add:
 ## Deployment status
 
 The current GitHub Pages frontend has no authentication backend configured. Without `VITE_API_BASE_URL`, the UI intentionally reports that account services are not connected and does not claim to send a code or authenticate anyone. Google OAuth and email delivery become live only after the API and provider credentials are deployed and tested.
+
+
+## Newsletter consent endpoint
+
+`POST /api/marketing/newsletter/subscribe` is separate from authentication and subscription purchase. Require an authenticated session with a verified email and an explicit consent value. Record consent time, source, policy version and status. Support a signed, single-use unsubscribe token or authenticated preference-centre action. Do not infer consent from account creation or ULTRA PLUS payment. A newsletter failure must never block account creation.
+
+## Mail event integration
+
+The backend emits idempotent events for account creation, verification, subscription activation after verified payment, renewal, cancellation and expiry. A mail worker consumes those events and sends the appropriate transactional template. Newsletter campaigns use a separate consent-filtered audience. Never include private workspace data or encryption material in any email.
