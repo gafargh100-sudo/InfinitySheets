@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { cellAddress, evaluateCell, type CellMap } from "./formula";
+import { createDocx } from "./docxExport";
 
 type Sheet = { id: string; name: string; cells: CellMap; rowCount?: number; columnCount?: number };
 type Workbook = { sheets: Sheet[]; activeSheetId: string };
@@ -304,6 +305,18 @@ export default function App() {
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Arial,sans-serif;line-height:1.55;max-width:800px;margin:48px auto;padding:0 24px}h1,h2,h3{line-height:1.2}table{border-collapse:collapse}td,th{border:1px solid #999;padding:6px}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
     downloadBlob(new Blob([html], { type: format === "doc" ? "application/msword" : "text/html" }), safeTitle + (format === "doc" ? ".doc" : ".html"));
   };
+  const exportDocx = async () => {
+    const title = office.title.trim() || "Untitled document";
+    const body = officeEditorRef.current?.innerHTML ?? office.body;
+    const safeTitle = title.replace(/[\\\\/:*?"<>|]+/g, "-");
+    try {
+      const blob = await createDocx(title, body);
+      downloadBlob(blob, safeTitle + ".docx");
+    } catch (error) {
+      console.error("DOCX export failed:", error);
+      window.alert("The Word document could not be created. Please try again.");
+    }
+  };
   const printOffice = () => {
     saveOfficeContent();
     const body = officeEditorRef.current?.innerHTML ?? office.body;
@@ -411,7 +424,7 @@ export default function App() {
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertHTML", "<table><tbody><tr><th>Heading 1</th><th>Heading 2</th><th>Heading 3</th></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr></tbody></table><p></p>")}>Insert table</button>
           </div>
           <div ref={officeEditorRef} className="document-editor rich-document-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Document content" aria-multiline="true" data-placeholder="Start writing your document..." onInput={saveOfficeContent} onMouseUp={() => captureEditorSelection(officeEditorRef.current)} onKeyUp={() => captureEditorSelection(officeEditorRef.current)} onBlur={() => captureEditorSelection(officeEditorRef.current)} />
-          <div className="document-export"><span>Saved on this device</span><div><button onClick={() => exportOffice("txt")}>.txt</button><button onClick={() => exportOffice("html")}>.html</button><button onClick={() => exportOffice("doc")}>Word .doc</button><button className="primary-button" onClick={printOffice}>Print / PDF</button></div></div>
+          <div className="document-export"><span>Saved on this device</span><div><button onClick={() => exportOffice("txt")}>.txt</button><button onClick={() => exportOffice("html")}>.html</button><button onClick={exportDocx}>.docx</button><button onClick={() => exportOffice("doc")}>Legacy .doc</button><button className="primary-button" onClick={printOffice}>Print / PDF</button></div></div>
         </div>
       </section>}
 
