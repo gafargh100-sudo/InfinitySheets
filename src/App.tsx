@@ -184,7 +184,7 @@ export default function App() {
   const printOffice = () => {
     saveOfficeContent();
     const body = officeEditorRef.current?.innerHTML ?? office.body;
-    const popup = window.open("", "_blank", "noopener,noreferrer");
+    const popup = window.open("", "_blank");
     if (!popup) return;
     popup.document.write(`<!doctype html><html><head><title>${escapeHtml(office.title)}</title><style>body{font-family:Arial,sans-serif;line-height:1.6;margin:2cm} @media print{body{margin:0}}</style></head><body><h1>${escapeHtml(office.title)}</h1>${body}</body></html>`);
     popup.document.close(); popup.focus(); popup.print();
