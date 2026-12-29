@@ -374,8 +374,8 @@ export default function App() {
           <label>Fill <input type="color" aria-label="Cell background colour" value={selectedStyle.background ?? "#ffffff"} onChange={(event) => updateSelectedStyle({ background: event.target.value })} /></label>
           <select aria-label="Cell alignment" value={selectedStyle.align ?? "left"} onChange={(event) => updateSelectedStyle({ align: event.target.value as CellStyle["align"] })}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
           <select aria-label="Number format" value={selectedStyle.format ?? "general"} onChange={(event) => updateSelectedStyle({ format: event.target.value as CellStyle["format"] })}><option value="general">General</option><option value="number">Number</option><option value="currency">Currency (₦)</option><option value="percent">Percent</option></select>
-          <button onClick={() => updateSelectedStyle({})}>Clear style</button>
-        </div>>
+          <button onClick={() => setWorkbook((current) => ({ ...current, sheets: current.sheets.map((sheet) => { if (sheet.id !== current.activeSheetId) return sheet; const styles = { ...(sheet.styles ?? {}) }; delete styles[selected]; return { ...sheet, styles }; }) }))}>Clear style</button>
+        </div>
         <details className="formula-guide">
           <summary>Formula guide · supported functions</summary>
           <div className="formula-guide-content">
