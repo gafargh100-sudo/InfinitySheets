@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react";
 import { cellAddress, evaluateCell, type CellMap } from "./formula";
 import { createDocx } from "./docxExport";
 import FileManager from "./FileManager";
+import AuthScreen from "./AuthScreen";
 
 type CellStyle = { bold?: boolean; italic?: boolean; color?: string; background?: string; align?: "left" | "center" | "right"; format?: "general" | "number" | "currency" | "percent" };
 type Sheet = { id: string; name: string; cells: CellMap; styles?: Record<string, CellStyle>; rowCount?: number; columnCount?: number };
@@ -134,6 +135,8 @@ export default function App() {
   const setOffice = (update: OfficeDocument | ((current: OfficeDocument) => OfficeDocument)) => setDocumentFiles((current) => current.map((file) => file.id === activeDocumentFile.id ? { ...file, ...(typeof update === "function" ? update({ title: file.title, body: file.body }) : update), updatedAt: Date.now() } : file));
   const [view, setView] = useState<"sheets" | "office" | "notes" | "files">("sheets");
   const [readOnly, setReadOnly] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [accountEmail, setAccountEmail] = useState("");
   const [selected, setSelected] = useState("A1");
   const [editing, setEditing] = useState(false);
   const [formulaEditing, setFormulaEditing] = useState(false);
@@ -401,6 +404,8 @@ export default function App() {
     setNotes((current) => current.map((note) => note.id === activeNoteId ? { ...note, ...patch, updatedAt: Date.now() } : note));
   };
 
+  if (authOpen) return <AuthScreen onClose={() => setAuthOpen(false)} onAuthenticated={(email) => { setAccountEmail(email); setAuthOpen(false); }} />;
+
   return (
     <main className={readOnly ? "app-shell read-only-mode" : "app-shell"}>
       <header className="topbar">
@@ -413,6 +418,7 @@ export default function App() {
           <button className={view === "files" ? "nav-tab nav-active" : "nav-tab"} onClick={() => setView("files")}>Files</button>
         </nav>
         <div className="top-actions">
+          <button className="toolbar-button" onClick={() => setAuthOpen(true)}>{accountEmail || "Sign in"}</button>
           {view !== "files" && <button className="toolbar-button" onClick={() => setReadOnly((value) => !value)}>{readOnly ? "Enable editing" : "Read only"}</button>}
           {view === "sheets" && <><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button" onClick={exportCsv}>Export CSV</button><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
         </div>
