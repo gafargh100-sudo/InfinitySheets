@@ -8,9 +8,11 @@ const pool = new pg.Pool({
   max: 1
 });
 try {
-  const sql = await readFile(new URL("../migrations/001_initial.sql", import.meta.url), "utf8");
-  await pool.query(sql);
-  process.stdout.write("INFINITY SHEETS database migration applied.\n");
+  for (const name of ["001_initial.sql", "002_manual_usdt.sql"]) {
+    const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
+    await pool.query(sql);
+  }
+  process.stdout.write("INFINITY SHEETS database migrations applied.\\n");
 } finally {
   await pool.end();
 }
