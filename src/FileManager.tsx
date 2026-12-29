@@ -47,10 +47,6 @@ export default function FileManager({ linkedFiles, onOpenLinked, onRenameLinked,
   const openSelectedFile = (file?: File) => {
     if (!file) return;
     const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-    const mode = window.confirm("Open this file for editing? Choose Cancel to open it read-only where supported.") ? "edit" : "view";
-    if (["xlsx", "xls", "xlsm", "csv"].includes(extension)) { onImportSpreadsheet(file, mode); return; }
-    if (["html", "htm", "txt", "md"].includes(extension)) { onImportDocument(file, mode); return; }
-    if (["json", "log", "xml", "yaml", "yml", "ini", "css", "js", "ts", "py", "sh"].includes(extension) || file.type.startsWith("text/")) { void importText(file, mode === "view"); return; }
     if (extension === "pdf" || file.type.startsWith("image/") || extension === "svg") {
       const url = URL.createObjectURL(file);
       const opened = window.open(url, "_blank");
@@ -58,6 +54,10 @@ export default function FileManager({ linkedFiles, onOpenLinked, onRenameLinked,
       else window.setTimeout(() => URL.revokeObjectURL(url), 120000);
       return;
     }
+    const mode = window.confirm("Open this file for editing? Choose Cancel to open it read-only where supported.") ? "edit" : "view";
+    if (["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv"].includes(extension) || file.type.includes("spreadsheet")) { onImportSpreadsheet(file, mode); return; }
+    if (["html", "htm", "txt", "md"].includes(extension)) { onImportDocument(file, mode); return; }
+    if (["json", "log", "xml", "yaml", "yml", "ini", "css", "js", "ts", "py", "sh"].includes(extension) || file.type.startsWith("text/")) { void importText(file, mode === "view"); return; }
     window.alert("This file type is not supported for editing yet. Supported editors: Excel/CSV spreadsheets, HTML/text documents and common text files. PDF and images open in read-only preview.");
   };
   const updateContent = (content: string) => { if (!active) return; setEntries((current) => current.map((item) => item.id === active.id ? { ...item, content, updatedAt: Date.now() } : item)); };
