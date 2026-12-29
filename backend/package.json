@@ -2,8 +2,14 @@
   "name": "infinity-sheets-api",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
-  "scripts": { "start": "node src/server.mjs", "test": "node --test", "check": "node --check src/server.mjs && node --check src/security.mjs" },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test src/security.check.mjs",
+    "check": "node --check src/server.mjs && node --check src/security.mjs"
+  },
   "dependencies": {
     "express": "^5.1.0",
     "express-rate-limit": "^8.1.0",
