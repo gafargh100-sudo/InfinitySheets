@@ -29,6 +29,7 @@ export default function AuthScreen({ onClose, onAuthenticated }: AuthScreenProps
   const [step, setStep] = useState<"email" | "verify">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [newsletterOptIn, setNewsletterOptIn] = useState(false);
   const [busy, setBusy] = useState<"google" | "send" | "verify" | "resend" | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -75,7 +76,18 @@ export default function AuthScreen({ onClose, onAuthenticated }: AuthScreenProps
         code,
       });
       if (!result.verified) throw new Error("The code could not be verified. Check it and try again.");
-      setNotice("Email verified. Your account is ready.");
+      if (newsletterOptIn) {
+        try {
+          await authRequest("/api/marketing/newsletter/subscribe", {
+            email: email.trim().toLowerCase(),
+            consent: "true",
+            source: "account_registration",
+          });
+        } catch {
+          setNotice("Your account is ready. Newsletter signup could not be completed; you can opt in later in account settings.");
+        }
+      }
+      if (!newsletterOptIn) setNotice("Email verified. Your account is ready.");
       onAuthenticated(email.trim().toLowerCase());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Verification failed. Please try again.");
@@ -133,6 +145,10 @@ export default function AuthScreen({ onClose, onAuthenticated }: AuthScreenProps
             <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void sendCode(); }}>
               <label htmlFor="auth-email">Email address</label>
               <input id="auth-email" type="email" autoComplete="email" inputMode="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required />
+              <label className="auth-newsletter-consent">
+                <input type="checkbox" checked={newsletterOptIn} onChange={(event) => setNewsletterOptIn(event.target.checked)} />
+                <span><strong>Send me the INFINITY programme newsletter.</strong><small>Product news, practical guides, feature releases and occasional programme updates. Optional; unsubscribe at any time.</small></span>
+              </label>
               <button className="auth-submit" type="submit" disabled={!validEmail || busy !== null}>{busy === "send" ? "Sending code…" : "Continue with email"} <span>→</span></button>
               <p className="auth-legal">By continuing, you agree to the INFINITY SHEETS Terms of Service and Privacy Policy.</p>
             </form>
