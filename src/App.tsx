@@ -43,9 +43,15 @@ const loadNotes = (): Note[] => {
   try { const value = JSON.parse(localStorage.getItem(NOTES_KEY) ?? "[]"); return Array.isArray(value) ? value : []; }
   catch { return []; }
 };
+const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const loadOffice = (): OfficeDocument => {
-  try { return JSON.parse(localStorage.getItem(OFFICE_KEY) ?? "null") ?? { title: "Untitled document", body: "" }; }
-  catch { return { title: "Untitled document", body: "" }; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(OFFICE_KEY) ?? "null") as OfficeDocument | null;
+    if (!saved) return { title: "Untitled document", body: "" };
+    const body = saved.body ?? "";
+    const looksLikeHtml = /<(p|div|h[1-6]|ul|ol|li|strong|em|u|br)(\s|>)/i.test(body);
+    return { ...saved, body: looksLikeHtml ? body : body.split("\n").map((line) => "<p>" + escapeHtml(line) + "</p>").join("") };
+  } catch { return { title: "Untitled document", body: "" }; }
 };
 
 export default function App() {
