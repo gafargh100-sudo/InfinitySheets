@@ -9,11 +9,17 @@ type Sheet = { id: string; name: string; cells: CellMap; styles?: Record<string,
 type Workbook = { sheets: Sheet[]; activeSheetId: string };
 type Note = { id: string; title: string; body: string; updatedAt: number };
 type OfficeDocument = { title: string; body: string };
+type WorkbookFile = { id: string; name: string; workbook: Workbook; updatedAt: number };
+type DocumentFile = { id: string; title: string; body: string; updatedAt: number };
 
 const STORAGE_KEY = "infinity-sheets-workbook-v1";
 const NOTES_KEY = "infinity-sheets-notes-v1";
 const OFFICE_KEY = "infinity-sheets-office-v1";
 const WORKBOOK_TITLE_KEY = "infinity-sheets-workbook-title-v1";
+const WORKBOOK_FILES_KEY = "infinity-sheets-workbook-files-v1";
+const ACTIVE_WORKBOOK_KEY = "infinity-sheets-active-workbook-v1";
+const DOCUMENT_FILES_KEY = "infinity-sheets-document-files-v1";
+const ACTIVE_DOCUMENT_KEY = "infinity-sheets-active-document-v1";
 const DEFAULT_ROWS = 40;
 const DEFAULT_COLUMNS = 18;
 const MAX_ROWS = 500;
@@ -93,10 +99,29 @@ const loadOffice = (): OfficeDocument => {
     return { ...saved, body: looksLikeHtml ? body : body.split("\n").map((line) => "<p>" + escapeHtml(line) + "</p>").join("") };
   } catch { return { title: "Untitled document", body: "" }; }
 };
+const loadWorkbookFiles = (): WorkbookFile[] => {
+  try { const saved = JSON.parse(localStorage.getItem(WORKBOOK_FILES_KEY) ?? "null"); if (Array.isArray(saved) && saved.length) return saved; } catch { /* Migrate legacy workbook below. */ }
+  return [{ id: "infinity-main-workbook", name: localStorage.getItem(WORKBOOK_TITLE_KEY) || "Untitled workbook", workbook: loadWorkbook(), updatedAt: Date.now() }];
+};
+const loadDocumentFiles = (): DocumentFile[] => {
+  try { const saved = JSON.parse(localStorage.getItem(DOCUMENT_FILES_KEY) ?? "null"); if (Array.isArray(saved) && saved.length) return saved; } catch { /* Migrate legacy document below. */ }
+  const legacy = loadOffice();
+  return [{ id: "infinity-main-document", title: legacy.title || "Untitled document", body: legacy.body, updatedAt: Date.now() }];
+};
 
 export default function App() {
-  const [workbook, setWorkbook] = useState<Workbook>(loadWorkbook);
-  const [workbookTitle, setWorkbookTitle] = useState(() => localStorage.getItem(WORKBOOK_TITLE_KEY) || "Untitled workbook");
+  const [workbookFiles, setWorkbookFiles] = useState<WorkbookFile[]>(loadWorkbookFiles);
+  const [activeWorkbookId, setActiveWorkbookId] = useState(() => localStorage.getItem(ACTIVE_WORKBOOK_KEY) || "infinity-main-workbook");
+  const activeWorkbookFile = workbookFiles.find((file) => file.id === activeWorkbookId) ?? workbookFiles[0];
+  const workbook = activeWorkbookFile.workbook;
+  const workbookTitle = activeWorkbookFile.name;
+  const setWorkbook = (update: Workbook | ((current: Workbook) => Workbook)) => setWorkbookFiles((current) => current.map((file) => file.id === activeWorkbookFile.id ? { ...file, workbook: typeof update === "function" ? update(file.workbook) : update, updatedAt: Date.now() } : file));
+  const setWorkbookTitle = (name: string) => setWorkbookFiles((current) => current.map((file) => file.id === activeWorkbookFile.id ? { ...file, name, updatedAt: Date.now() } : file));
+  const [documentFiles, setDocumentFiles] = useState<DocumentFile[]>(loadDocumentFiles);
+  const [activeDocumentId, setActiveDocumentId] = useState(() => localStorage.getItem(ACTIVE_DOCUMENT_KEY) || "infinity-main-document");
+  const activeDocumentFile = documentFiles.find((file) => file.id === activeDocumentId) ?? documentFiles[0];
+  const office = useMemo<OfficeDocument>(() => ({ title: activeDocumentFile.title, body: activeDocumentFile.body }), [activeDocumentFile]);
+  const setOffice = (update: OfficeDocument | ((current: OfficeDocument) => OfficeDocument)) => setDocumentFiles((current) => current.map((file) => file.id === activeDocumentFile.id ? { ...file, ...(typeof update === "function" ? update({ title: file.title, body: file.body }) : update), updatedAt: Date.now() } : file));
   const [view, setView] = useState<"sheets" | "office" | "notes" | "files">("sheets");
   const [selected, setSelected] = useState("A1");
   const [editing, setEditing] = useState(false);
@@ -118,7 +143,7 @@ export default function App() {
   const columnCount = activeSheet.columnCount ?? DEFAULT_COLUMNS;
   const activeNote = notes.find((note) => note.id === activeNoteId) ?? null;
   const visibleNotes = useMemo(() => notes.filter((note) => (note.title + " " + note.body.replace(/<[^>]*>/g, " ")).toLowerCase().includes(notesQuery.toLowerCase().trim())).sort((a, b) => b.updatedAt - a.updatedAt), [notes, notesQuery]);
-  const linkedFiles = useMemo(() => [{ id: "infinity-main-workbook", name: workbookTitle, kind: "spreadsheet" as const, updatedAt: Date.now() }, { id: "infinity-main-document", name: office.title || "Untitled document", kind: "document" as const, updatedAt: Date.now() }, ...notes.map((note) => ({ id: note.id, name: note.title || "Untitled note", kind: "note" as const, updatedAt: note.updatedAt }))], [workbookTitle, office, notes]);
+  const linkedFiles = useMemo(() => [...workbookFiles.map((file) => ({ id: file.id, name: file.name, kind: "spreadsheet" as const, updatedAt: file.updatedAt })), ...documentFiles.map((file) => ({ id: file.id, name: file.title || "Untitled document", kind: "document" as const, updatedAt: file.updatedAt })), ...notes.map((note) => ({ id: note.id, name: note.title || "Untitled note", kind: "note" as const, updatedAt: note.updatedAt }))], [workbookFiles, documentFiles, notes]);
   const displayed = useMemo(() => {
     const result: Record<string, string> = {};
     for (const address of Object.keys(cells)) result[address] = evaluateCell(address, cells);
@@ -127,15 +152,14 @@ export default function App() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(workbook)); setSavedAt("Saved locally"); }
+      try { localStorage.setItem(WORKBOOK_FILES_KEY, JSON.stringify(workbookFiles)); localStorage.setItem(ACTIVE_WORKBOOK_KEY, activeWorkbookFile.id); localStorage.setItem(STORAGE_KEY, JSON.stringify(workbook)); localStorage.setItem(WORKBOOK_TITLE_KEY, workbookTitle); setSavedAt("Saved locally"); }
       catch { setSavedAt("Storage unavailable"); }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [workbook]);
+  }, [workbookFiles, activeWorkbookFile.id, workbook, workbookTitle]);
   useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
   useEffect(() => { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }, [notes]);
-  useEffect(() => { localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [office]);
-  useEffect(() => { localStorage.setItem(WORKBOOK_TITLE_KEY, workbookTitle); }, [workbookTitle]);
+  useEffect(() => { localStorage.setItem(DOCUMENT_FILES_KEY, JSON.stringify(documentFiles)); localStorage.setItem(ACTIVE_DOCUMENT_KEY, activeDocumentFile.id); localStorage.setItem(OFFICE_KEY, JSON.stringify(office)); }, [documentFiles, activeDocumentFile.id, office]);
   useEffect(() => { if (view === "office" && officeEditorRef.current) officeEditorRef.current.innerHTML = office.body; }, [view]);
   useEffect(() => {
     readFontBlobs().then(async (fonts) => {
@@ -468,7 +492,7 @@ export default function App() {
             <div ref={noteEditorRef} className="document-editor rich-document-editor note-rich-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Note content" aria-multiline="true" data-placeholder="Write your note..." onInput={saveNoteContent} onMouseUp={() => captureEditorSelection(noteEditorRef.current)} onKeyUp={() => captureEditorSelection(noteEditorRef.current)} onBlur={() => captureEditorSelection(noteEditorRef.current)} /><button className="delete-note" onClick={() => { setNotes((current) => current.filter((note) => note.id !== activeNoteId)); setActiveNoteId(null); }}>Delete note</button></> : <p className="empty-notes">Select a note or create a new one.</p>}</div>
         </div>
       </section>}
-      {view === "files" && <FileManager linkedFiles={linkedFiles} onOpenLinked={(file) => { if (file.kind === "spreadsheet") setView("sheets"); else if (file.kind === "document") setView("office"); else { setActiveNoteId(file.id); setView("notes"); } }} onRenameLinked={(file, name) => { if (file.kind === "spreadsheet") setWorkbookTitle(name); else if (file.kind === "document") setOffice((current) => ({ ...current, title: name })); else setNotes((current) => current.map((note) => note.id === file.id ? { ...note, title: name, updatedAt: Date.now() } : note)); }} onDeleteLinked={(file) => { if (file.kind === "spreadsheet") { setWorkbook(initialWorkbook()); setWorkbookTitle("Untitled workbook"); setSelected("A1"); } else if (file.kind === "document") setOffice({ title: "Untitled document", body: "" }); else { setNotes((current) => current.filter((note) => note.id !== file.id)); if (activeNoteId === file.id) setActiveNoteId(null); } }} onDuplicateLinked={(file) => { if (file.kind === "note") { const original = notes.find((note) => note.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), title: original.title + " copy", updatedAt: Date.now() }; setNotes((current) => [copy, ...current]); } } }} />}
+      {view === "files" && <FileManager linkedFiles={linkedFiles} onOpenLinked={(file) => { if (file.kind === "spreadsheet") { setActiveWorkbookId(file.id); setView("sheets"); } else if (file.kind === "document") { setActiveDocumentId(file.id); setView("office"); } else { setActiveNoteId(file.id); setView("notes"); } }} onRenameLinked={(file, name) => { if (file.kind === "spreadsheet") setWorkbookFiles((current) => current.map((item) => item.id === file.id ? { ...item, name, updatedAt: Date.now() } : item)); else if (file.kind === "document") setDocumentFiles((current) => current.map((item) => item.id === file.id ? { ...item, title: name, updatedAt: Date.now() } : item)); else setNotes((current) => current.map((note) => note.id === file.id ? { ...note, title: name, updatedAt: Date.now() } : note)); }} onDeleteLinked={(file) => { if (file.kind === "spreadsheet") { const remaining = workbookFiles.filter((item) => item.id !== file.id); const next = remaining.length ? remaining : [{ id: crypto.randomUUID(), name: "Untitled workbook", workbook: initialWorkbook(), updatedAt: Date.now() }]; setWorkbookFiles(next); if (activeWorkbookId === file.id) setActiveWorkbookId(next[0].id); setSelected("A1"); } else if (file.kind === "document") { const remaining = documentFiles.filter((item) => item.id !== file.id); const next = remaining.length ? remaining : [{ id: crypto.randomUUID(), title: "Untitled document", body: "", updatedAt: Date.now() }]; setDocumentFiles(next); if (activeDocumentId === file.id) setActiveDocumentId(next[0].id); } else { setNotes((current) => current.filter((note) => note.id !== file.id)); if (activeNoteId === file.id) setActiveNoteId(null); } }} onDuplicateLinked={(file) => { if (file.kind === "spreadsheet") { const original = workbookFiles.find((item) => item.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), name: original.name + " copy", workbook: { ...original.workbook, sheets: original.workbook.sheets.map((sheet) => ({ ...sheet, id: crypto.randomUUID(), cells: { ...sheet.cells }, styles: { ...(sheet.styles ?? {}) } })) }, updatedAt: Date.now() }; setWorkbookFiles((current) => [...current, copy]); setActiveWorkbookId(copy.id); setView("sheets"); } } else if (file.kind === "document") { const original = documentFiles.find((item) => item.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), title: original.title + " copy", updatedAt: Date.now() }; setDocumentFiles((current) => [...current, copy]); setActiveDocumentId(copy.id); setView("office"); } } else { const original = notes.find((note) => note.id === file.id); if (original) { const copy = { ...original, id: crypto.randomUUID(), title: original.title + " copy", updatedAt: Date.now() }; setNotes((current) => [copy, ...current]); } } }} onCreateSpreadsheet={() => { const file = { id: crypto.randomUUID(), name: "Untitled workbook", workbook: initialWorkbook(), updatedAt: Date.now() }; setWorkbookFiles((current) => [...current, file]); setActiveWorkbookId(file.id); setView("sheets"); }} onCreateDocument={() => { const file = { id: crypto.randomUUID(), title: "Untitled document", body: "", updatedAt: Date.now() }; setDocumentFiles((current) => [...current, file]); setActiveDocumentId(file.id); setView("office"); }} onCreateNote={() => { const note = { id: crypto.randomUUID(), title: "New note", body: "", updatedAt: Date.now() }; setNotes((current) => [note, ...current]); setActiveNoteId(note.id); setView("notes"); }} />}
     </main>
   );
 }
