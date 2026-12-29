@@ -414,11 +414,11 @@ export default function App() {
         </nav>
         <div className="top-actions">
           {view !== "files" && <button className="toolbar-button" onClick={() => setReadOnly((value) => !value)}>{readOnly ? "Enable editing" : "Read only"}</button>}
-          {view === "sheets" && <><fieldset className="editor-fieldset" disabled={readOnly}><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button" onClick={exportCsv}>Export CSV</button><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
+          {view === "sheets" && <><span className="save-status"><i />{savedAt}</span><label className="toolbar-button import-button">Import<input type="file" accept=".xlsx,.xls,.csv" onChange={(event) => importXlsx(event.target.files?.[0])} /></label><button className="toolbar-button" onClick={exportCsv}>Export CSV</button><button className="toolbar-button primary-button" onClick={exportXlsx}>Export .xlsx</button></>}
         </div>
       </header>
 
-      {view === "sheets" && <>
+      {view === "sheets" && <><fieldset className="editor-fieldset" disabled={readOnly}>
         <section className="workbook-heading"><div><span className="eyebrow">WORKBOOK</span><h1>{workbookTitle}</h1></div><span className="offline-label"><i /> Offline-ready</span></section>
         <section className="formula-toolbar"><div className="name-box">{selected}</div><div className="fx-mark">fx</div>
           <input aria-label="Formula bar" value={formulaEditing ? draft : (cells[selected] ?? "")}
