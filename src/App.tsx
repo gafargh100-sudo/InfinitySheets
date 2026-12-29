@@ -236,9 +236,9 @@ export default function App() {
   };
   const uploadFont = async (file?: File) => {
     if (!file) return;
-    const extension = /\\.(ttf|otf|woff2?)$/i.exec(file.name)?.[1]?.toLowerCase();
+    const extension = /\.(ttf|otf|woff2?)$/i.exec(file.name)?.[1]?.toLowerCase();
     if (!extension) return;
-    const family = file.name.replace(/\\.(ttf|otf|woff2?)$/i, "").replace(/[_-]+/g, " ").trim();
+    const family = file.name.replace(/\.(ttf|otf|woff2?)$/i, "").replace(/[_-]+/g, " ").trim();
     if (!family) return;
     try {
       const face = new FontFace(family, await file.arrayBuffer());
