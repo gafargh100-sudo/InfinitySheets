@@ -196,6 +196,23 @@ export default function App() {
   const saveNoteContent = () => {
     if (noteEditorRef.current && activeNoteId) updateActiveNote({ body: noteEditorRef.current.innerHTML });
   };
+  const applyFontFamily = (font: string) => {
+    const editor = view === "notes" ? noteEditorRef.current : officeEditorRef.current;
+    if (!editor || !font.trim()) return;
+    restoreEditorSelection(editor);
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    if (!editor.contains(range.commonAncestorContainer)) return;
+    const span = document.createElement("span");
+    span.style.fontFamily = font.trim().includes(" ") ? '"' + font.trim() + '"' : font.trim();
+    try { range.surroundContents(span); }
+    catch { span.appendChild(range.extractContents()); range.insertNode(span); }
+    selection.removeAllRanges();
+    const nextRange = document.createRange(); nextRange.selectNodeContents(span); selection.addRange(nextRange);
+    if (view === "notes" && activeNoteId) updateActiveNote({ body: editor.innerHTML });
+    else setOffice((current) => ({ ...current, body: editor.innerHTML }));
+  };
   const applyFontSize = (size: string) => {
     const editor = view === "notes" ? noteEditorRef.current : officeEditorRef.current;
     if (!editor) return;
@@ -317,11 +334,11 @@ export default function App() {
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("italic")} aria-label="Italic"><em>I</em></button>
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("underline")} aria-label="Underline"><u>U</u></button>
             <span className="toolbar-divider" />
-            <select className="font-picker" aria-label="Font family" defaultValue="Arial" onChange={(event) => formatDocument("fontName", event.target.value)}>
+            <select className="font-picker" aria-label="Font family" defaultValue="Arial" onChange={(event) => applyFontFamily(event.target.value)}>
               {["Arial","Arial Black","Arial Narrow","Baskerville","Book Antiqua","Calibri","Cambria","Candara","Century Gothic","Comic Sans MS","Consolas","Courier New","DejaVu Sans","Franklin Gothic Medium","Futura","Garamond","Georgia","Helvetica","Impact","Inter","Liberation Sans","Lucida Console","Lucida Sans","Montserrat","Noto Sans","Noto Serif","Optima","Palatino Linotype","Roboto","Rockwell","Segoe UI","Tahoma","Times New Roman","Trebuchet MS","Verdana","system-ui","serif","sans-serif","monospace"].map((font) => <option key={font} value={font}>{font}</option>)}
             </select>
             <label className="color-control" title="Text color">Text <input type="color" aria-label="Text color" defaultValue="#243047" onChange={(event) => formatDocument("foreColor", event.target.value)} /></label><label className="color-control" title="Highlight color">Highlight <input type="color" aria-label="Highlight color" defaultValue="#fff2a8" onChange={(event) => formatDocument("hiliteColor", event.target.value)} /></label>
-            <input className="custom-font-input" aria-label="Custom font family" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); formatDocument("fontName", event.currentTarget.value.trim()); } }} />
+            <input className="custom-font-input" aria-label="Custom font family" placeholder="Custom font…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontFamily(event.currentTarget.value.trim()); } }} />
             <select className="font-picker size-picker" aria-label="Font size" defaultValue="" onChange={(event) => { if (event.target.value) applyFontSize(event.target.value); }}>
               <option value="" disabled>Size</option>{["8","9","10","11","12","14","16","18","20","22","24","28","32","36","48","60","72"].map((size) => <option key={size} value={size}>{size}px</option>)}
             </select>
