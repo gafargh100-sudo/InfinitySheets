@@ -45,8 +45,8 @@ const loadNotes = (): Note[] => {
     if (!Array.isArray(value)) return [];
     return value.map((note) => {
       const body = String(note.body ?? "");
-      const isHtml = /<(p|div|h[1-6]|ul|ol|li|strong|em|u|br|span|font|table)(\\s|>)/i.test(body);
-      return { ...note, body: isHtml ? body : body.split("\\n").map((line) => "<p>" + escapeHtml(line) + "</p>").join("") };
+      const isHtml = /<(p|div|h[1-6]|ul|ol|li|strong|em|u|br|span|font|table)(\s|>)/i.test(body);
+      return { ...note, body: isHtml ? body : body.split("\n").map((line) => "<p>" + escapeHtml(line) + "</p>").join("") };
     });
   } catch { return []; }
 };
