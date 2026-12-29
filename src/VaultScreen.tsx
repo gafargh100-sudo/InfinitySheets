@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { createVault, unlockVault, recoverVault, type KeyEnvelope, type VaultBackup } from "./cryptoVault";
 import { downloadVaultRecoveryBackup, encryptLegacyWorkspace, readLegacyWorkspace, uploadEncryptedWorkspace } from "./vaultMigration";
+import { loadEncryptedWorkspace, type WorkspaceSnapshot } from "./workspaceSync";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 type RecoveryEnvelope = VaultBackup["recoveryEnvelope"];
 type VaultStage = "loading" | "none" | "new" | "existing" | "error";
 
-export default function VaultScreen({ accountEmail, onSignIn }: { accountEmail: string; onSignIn: () => void }) {
+export default function VaultScreen({ accountEmail, onSignIn, onEnableCloudSync }: { accountEmail: string; onSignIn: () => void; onEnableCloudSync: (dataKey: Uint8Array, backup: Pick<VaultBackup, "keyEnvelope" | "recoveryEnvelope">, snapshot?: WorkspaceSnapshot) => void }) {
   const [stage, setStage] = useState<VaultStage>("loading");
   const [keyEnvelope, setKeyEnvelope] = useState<KeyEnvelope | null>(null);
   const [recoveryEnvelope, setRecoveryEnvelope] = useState<RecoveryEnvelope | null>(null);
@@ -19,6 +20,8 @@ export default function VaultScreen({ accountEmail, onSignIn }: { accountEmail: 
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [snapshotCount, setSnapshotCount] = useState(0);
+  const [pendingSnapshot, setPendingSnapshot] = useState<WorkspaceSnapshot | null>(null);
+  const [remoteChecked, setRemoteChecked] = useState(false);
   const isNew = stage === "new";
   const canMigrate = Boolean(accountEmail && API_BASE && dataKey && backup && (!isNew || recoverySuffix === backup.recoveryKey.slice(-6)));
 
@@ -74,10 +77,19 @@ export default function VaultScreen({ accountEmail, onSignIn }: { accountEmail: 
     setBusy(true); setMessage("");
     try {
       const key = useRecovery ? await recoverVault(recoveryInput, recoveryEnvelope) : await unlockVault(passphrase, keyEnvelope);
+      const nextBackup = { version: 1 as const, keyEnvelope, recoveryEnvelope, recoveryKey: useRecovery ? recoveryInput : "" };
       setDataKey(key);
-      setBackup({ version: 1, keyEnvelope, recoveryEnvelope, recoveryKey: useRecovery ? recoveryInput : "" });
+      setBackup(nextBackup);
       setPassphrase(""); setRecoveryInput("");
-      setMessage("Vault unlocked locally. The server has not received your passphrase or recovery key.");
+      try {
+        const remote = await loadEncryptedWorkspace<WorkspaceSnapshot>(API_BASE, key);
+        setPendingSnapshot(remote);
+        setRemoteChecked(true);
+        setMessage(remote ? "Vault unlocked. An encrypted cloud workspace is available; choose whether to restore it or keep this device." : "Vault unlocked. No cloud workspace snapshot exists yet; you can enable encrypted sync from this device.");
+      } catch {
+        setRemoteChecked(false);
+        setMessage("Vault unlocked locally, but the cloud workspace could not be checked. Cloud sync remains disabled.");
+      }
     } catch { setMessage(useRecovery ? "Recovery key was not accepted." : "Passphrase was not accepted."); }
     finally { setBusy(false); }
   }
@@ -91,7 +103,9 @@ export default function VaultScreen({ accountEmail, onSignIn }: { accountEmail: 
       await uploadEncryptedWorkspace(API_BASE, records);
       setSnapshotCount(Object.keys(snapshot).length);
       setStage("existing");
-      setMessage("Encrypted copy uploaded and locally verified. Original browser data has been preserved; the app still uses its existing local storage until encrypted persistence is fully integrated.");
+      setRemoteChecked(true);
+      onEnableCloudSync(dataKey.slice(), { keyEnvelope: backup.keyEnvelope, recoveryEnvelope: backup.recoveryEnvelope });
+      setMessage("Encrypted legacy copy uploaded and verified. Encrypted cloud autosave is now enabled; original browser data remains unchanged.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Migration did not complete. Original browser data remains unchanged."); }
     finally { setBusy(false); }
   }
@@ -131,8 +145,14 @@ export default function VaultScreen({ accountEmail, onSignIn }: { accountEmail: 
           <p>Encryption is performed in this browser. The server stores encrypted objects and wrapped-key metadata only.</p>
           <p>Local workspace records ready for snapshot: {localRecordCount}. Previously migrated legacy records: {snapshotCount || "Not measured in this session"}.</p>
           {backup?.recoveryKey && <button className="toolbar-button" onClick={() => downloadVaultRecoveryBackup(backup)}>Download recovery backup</button>}
-          <button className="toolbar-button primary-button" disabled={busy || !canMigrate} onClick={() => void migrateSnapshot()}>{busy ? "Encrypting and uploading…" : "Encrypt and migrate local workspace"}</button>
-          <p className="premium-free-note">Migration never deletes the original local data. Do not remove it until the app's regular save/load path has been switched to encrypted storage and independently verified.</p>
+          {remoteChecked && pendingSnapshot ? <>
+            <p>A previously synced workspace is available. Restoring it will replace the current in-memory editor state; the local browser copy will remain untouched.</p>
+            <button className="toolbar-button primary-button" disabled={busy} onClick={() => onEnableCloudSync(dataKey!.slice(), { keyEnvelope: backup!.keyEnvelope, recoveryEnvelope: backup!.recoveryEnvelope }, pendingSnapshot)}>Restore cloud workspace and enable sync</button>
+            <button className="toolbar-button" disabled={busy} onClick={() => onEnableCloudSync(dataKey!.slice(), { keyEnvelope: backup!.keyEnvelope, recoveryEnvelope: backup!.recoveryEnvelope })}>Keep this device and sync it</button>
+          </> : remoteChecked ? <button className="toolbar-button primary-button" disabled={busy || !dataKey || !backup} onClick={() => onEnableCloudSync(dataKey!.slice(), { keyEnvelope: backup!.keyEnvelope, recoveryEnvelope: backup!.recoveryEnvelope })}>Enable encrypted cloud sync</button>
+          : <p>Cloud storage has not been verified. Reload this screen and unlock again before enabling sync.</p>}
+          {snapshotCount === 0 && <button className="toolbar-button" disabled={busy || !canMigrate} onClick={() => void migrateSnapshot()}>{busy ? "Encrypting and uploading…" : "Also encrypt legacy browser records"}</button>}
+          <p className="premium-free-note">Cloud sync encrypts the workspace in this browser before upload. The original local browser data is not deleted.</p>
         </div>}
       {message && <p className="auth-message" role="status">{message}</p>}
     </section>
