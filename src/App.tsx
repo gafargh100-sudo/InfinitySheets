@@ -235,6 +235,15 @@ export default function App() {
             onBlur={() => { if (formulaEditing) { updateCell(selected, draft); setFormulaEditing(false); } }}
             onKeyDown={(event) => { if (event.key === "Enter") { updateCell(selected, draft); setFormulaEditing(false); } if (event.key === "Escape") setFormulaEditing(false); }} />
         </section>
+        <details className="formula-guide">
+          <summary>Formula guide · supported functions</summary>
+          <div className="formula-guide-content">
+            <p><strong>Math:</strong> ABS, ROUND, ROUNDUP, ROUNDDOWN, SQRT, POWER, MOD, INT, SIGN, PI, EXP, LN, LOG10, CEILING, FLOOR.</p>
+            <p><strong>Statistics:</strong> SUM, AVERAGE, MIN, MAX, MEDIAN, PRODUCT.</p>
+            <p><strong>Examples:</strong> <code>=SUM(B2:B10)</code> · <code>=ROUND(A1,2)</code> · <code>=POWER(2,3)</code> · <code>=MEDIAN(4,8,10)</code></p>
+            <p>Use cell references such as <code>=A1+B2</code> and parentheses to control calculation order.</p>
+          </div>
+        </details>
         <section className="sheet-panel" aria-label="Spreadsheet grid"><div className="grid-scroll"><table className="sheet-grid">
           <thead><tr><th className="corner-cell" />{Array.from({ length: columnCount }, (_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
           <tbody>{Array.from({ length: rowCount }, (_, r) => <tr key={r}><th className="row-heading">{r + 1}</th>
