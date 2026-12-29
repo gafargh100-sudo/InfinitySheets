@@ -41,6 +41,8 @@ jobs:
           npm audit --omit=dev
       - run: npm test
       - run: npm run build
+      - name: Build production Railway container
+        run: docker build -f backend/Dockerfile -t infinity-sheets:ci .
       - name: Verify API backend
         working-directory: backend
         run: |
