@@ -131,7 +131,6 @@ export default function App() {
   const [notes, setNotes] = useState<Note[]>(loadNotes);
   const [notesQuery, setNotesQuery] = useState("");
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
-  const [office, setOffice] = useState<OfficeDocument>(loadOffice);
   const [uploadedFonts, setUploadedFonts] = useState<string[]>([]);
   const officeEditorRef = useRef<HTMLDivElement>(null);
   const noteEditorRef = useRef<HTMLDivElement>(null);
