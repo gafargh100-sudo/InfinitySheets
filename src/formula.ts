@@ -145,7 +145,10 @@ class FormulaParser {
       case "SUM": return values.reduce((sum, value) => sum + value, 0);
       case "AVERAGE": return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
       case "MIN": return values.length ? Math.min(...values) : 0;
-      case "MAX": return values.length ? Math.max(...values) : 0;\n      case "ABS": if (values.length !== 1) throw new Error("#VALUE!"); return Math.abs(values[0]);\n      case "ROUND": if (values.length < 1 || values.length > 2) throw new Error("#VALUE!"); { const digits = values[1] ?? 0; const factor = 10 ** Math.max(-10, Math.min(10, digits)); return Math.round((values[0] + Number.EPSILON) * factor) / factor; }\n      case "PRODUCT": return values.reduce((product, value) => product * value, 1);
+      case "MAX": return values.length ? Math.max(...values) : 0;
+      case "ABS": if (values.length !== 1) throw new Error("#VALUE!"); return Math.abs(values[0]);
+      case "ROUND": if (values.length < 1 || values.length > 2) throw new Error("#VALUE!"); { const digits = values[1] ?? 0; const factor = 10 ** Math.max(-10, Math.min(10, digits)); return Math.round((values[0] + Number.EPSILON) * factor) / factor; }
+      case "PRODUCT": return values.reduce((product, value) => product * value, 1);
       default: throw new Error("#NAME?");
     }
   }
