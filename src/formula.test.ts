@@ -32,6 +32,14 @@ describe("formula engine", () => {
     expect(evaluateCell("A1", { A1: "=MOD(4,0)" })).toBe("#DIV/0!");
     expect(evaluateCell("A1", { A1: "=POWER(2,9999)" })).toBe("#NUM!");
   });
+  it("supports median, directed rounding and multiples", () => {
+    expect(evaluateCell("A1", { A1: "=MEDIAN(9,1,5,3)" })).toBe("4");
+    expect(evaluateCell("A1", { A1: "=ROUNDUP(2.341,2)" })).toBe("2.35");
+    expect(evaluateCell("A1", { A1: "=ROUNDUP(-2.341,2)" })).toBe("-2.35");
+    expect(evaluateCell("A1", { A1: "=ROUNDDOWN(2.349,2)" })).toBe("2.34");
+    expect(evaluateCell("A1", { A1: "=CEILING(13,5)" })).toBe("15");
+    expect(evaluateCell("A1", { A1: "=FLOOR(13,5)" })).toBe("10");
+  });
   it("detects division by zero", () => {
     expect(evaluateCell("A1", { A1: "=4/0" })).toBe("#DIV/0!");
   });
