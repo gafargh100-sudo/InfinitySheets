@@ -25,13 +25,13 @@
 - No Google OAuth client or transactional email provider credentials have been provisioned.
 - No production PostgreSQL deployment, backups, migrations runner, monitoring, alerting, secrets manager or hosting deployment has been performed.
 - Ads provider approval has not been obtained. No provider SDK or third-party ad script is injected.
-- Existing local browser workspace is not yet wired into the normal editor save/load path or cloud sync. Migration must be explicitly user initiated, encrypted locally, verified by decrypting locally, backed up, and must preserve the original plaintext copy until the user explicitly confirms deletion.
+- Normal editor workbooks, documents and notes now support explicit opt-in encrypted cloud autosave and user-selected restore after vault unlock. Encryption occurs in the browser before upload; original local browser data is preserved. This is not real-time collaboration and does not yet provide cross-device concurrent-edit conflict resolution or automatic merge.
 - Client-side key material must be held only in memory during use; do not place it in localStorage, IndexedDB, analytics, logs, or URLs. Review browser memory/persistence and XSS exposure before launch.
 - Subscription renewals, provider refunds, chargebacks/disputes, cancellation self-service and reconciliation worker remain required before paid launch.
 - Independent cryptographic review and a formal penetration test remain mandatory before production E2EE/security claims.
 
 ## Required validation
-1. Apply SQL migrations to a disposable PostgreSQL instance and run integration tests for authentication, session revocation, CSRF, plan tampering, payment webhook spoofing, duplicate/delayed payments, amount/currency mismatches, encrypted-object ownership, and account isolation.
+1. Apply SQL migrations to a disposable PostgreSQL instance and run integration tests for authentication, session revocation, CSRF, plan tampering, payment webhook spoofing, duplicate/delayed payments, amount/currency mismatches, encrypted-object ownership, and account isolation. Run frontend vault encryption, tamper-rejection, encrypted save/restore and API-failure tests.
 2. Test manual USDT review against a real low-value test transfer only after the selected network and exact token contract are verified; check destination, amount, confirmations/finality and invoice before auditable operator approval.
 3. Run frontend tests on current Chrome, Firefox, Safari and Edge, plus Android Chrome/Firefox and iOS Safari; test offline/PWA, storage quotas, private browsing, file import/export and keyboard/touch accessibility.
 4. Inspect network traffic and database rows to prove no plaintext workspace content or raw data-encryption keys are transmitted or stored.
