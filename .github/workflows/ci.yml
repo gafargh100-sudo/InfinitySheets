@@ -9,9 +9,6 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
     steps:
       - name: Checkout SHA-256 Git repository
         run: |
@@ -30,24 +27,3 @@ jobs:
           npm audit --omit=dev
       - run: npm test
       - run: npm run build
-      - name: Publish build diagnostics when verification fails
-        if: failure()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { execSync } = require("child_process");
-            let output = "";
-            for (const command of ["npx tsc -b --pretty false", "npx vite build"]) {
-              try {
-                output += "$ " + command + "\\n" + execSync(command, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) + "\\n";
-              } catch (error) {
-                output += "$ " + command + "\\n" + (error.stdout || "") + (error.stderr || "") + "\\n";
-              }
-            }
-            const issue = await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: "Temporary CI diagnostics for " + context.sha.slice(0, 12),
-              body: "Automated build diagnostics for commit " + context.sha + "\\n\\n<pre>\\n" + output.slice(0, 60000) + "\\n</pre>"
-            });
-            core.info("Diagnostics issue: " + issue.data.html_url);
