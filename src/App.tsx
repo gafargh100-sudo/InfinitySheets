@@ -162,6 +162,7 @@ export default function App() {
   const noteEditorRef = useRef<HTMLDivElement>(null);
   const savedSelectionRef = useRef<Range | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cloudSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const activeSheet = workbook.sheets.find((sheet) => sheet.id === workbook.activeSheetId) ?? workbook.sheets[0];
   const cells = activeSheet.cells;
   const rowCount = activeSheet.rowCount ?? DEFAULT_ROWS;
@@ -204,7 +205,9 @@ export default function App() {
     const snapshot: WorkspaceSnapshot = { version: 1, workbookFiles, activeWorkbookId, documentFiles, activeDocumentId, notes };
     const timer = window.setTimeout(() => {
       setCloudSyncStatus("Saving encrypted copy…");
-      void saveEncryptedWorkspace(API_BASE, vaultKey, vaultBackup, snapshot)
+      const saveTask = cloudSaveQueue.current.catch(() => undefined).then(() => saveEncryptedWorkspace(API_BASE, vaultKey, vaultBackup, snapshot));
+      cloudSaveQueue.current = saveTask;
+      void saveTask
         .then(() => setCloudSyncStatus("Saved to encrypted cloud"))
         .catch(() => setCloudSyncStatus("Cloud save failed · local copy preserved"));
     }, 700);
