@@ -11,7 +11,7 @@ describe("formula engine", () => {
   it("calculates SUM ranges", () => {
     expect(evaluateCell("B4", { A1: "2", A2: "3", A3: "5", B4: "=SUM(A1:A3)" })).toBe("10");
   });
-  it("detects division by zero", () => {
+  it("supports ABS, ROUND and PRODUCT functions", () => {\n    expect(evaluateCell("A1", { A1: "=ABS(-8)" })).toBe("8");\n    expect(evaluateCell("A1", { A1: "=ROUND(3.14159,2)" })).toBe("3.14");\n    expect(evaluateCell("A1", { A1: "=PRODUCT(2,3,4)" })).toBe("24");\n  });\n  it("detects division by zero", () => {
     expect(evaluateCell("A1", { A1: "=4/0" })).toBe("#DIV/0!");
   });
   it("detects circular references", () => {
