@@ -36,6 +36,25 @@ The workspace API accepts only versioned encrypted envelopes; it has no plaintex
 The session-start ad slot is disabled unless written provider approval is recorded in deployment configuration. The endpoint does not accept workspace data. Integrate a provider SDK only after approval, consent review and privacy testing; do not inject third-party ad scripts into decrypted editor contexts.
 
 ## Container deployment
-Build from the repository root with `docker build -f backend/Dockerfile -t infinity-sheets-api backend`. Supply secrets through the hosting platform's secret manager; never bake them into the image. Apply the migration once using a controlled release job, then deploy behind an HTTPS reverse proxy. Configure health checks, database backups, monitoring and rollback before accepting users.
+Build from the repository root with `docker build -f backend/Dockerfile -t infinity-sheets .`. The multi-stage image builds the Vite frontend and serves it from the API process, keeping the app and authentication cookies on one origin. Supply secrets through the hosting platform's secret manager; never bake them into the image. Apply migrations as a pre-deploy command. Configure health checks, database backups, monitoring and rollback before accepting users.
 
-Host frontend and API on the same registrable site (for example, app.example.com and api.example.com), or reverse-proxy the API under the frontend site. Do not rely on third-party cookies from GitHub Pages for production authentication.
+## Railway deployment (single origin)
+1. Create a Railway project and add a PostgreSQL service. Keep its database private; do not enable public TCP access for the application.
+2. Add a service from this GitHub repository. Keep the repository root as the build context and set the Dockerfile path to `backend/Dockerfile`. Do not set the service root directory to `/backend`, because the image also builds the frontend from the repository root.
+3. Set the service pre-deploy command to `node src/migrate.mjs`. The Docker image's default command starts the API after the migrations succeed. Set the health-check path to `/api/health`.
+4. Configure these variables in Railway's service settings:
+   - `NODE_ENV=production`
+   - `APP_ORIGIN=https://<the-service-public-hostname>` (exact origin, no trailing slash)
+   - `DATABASE_URL=${{Postgres.DATABASE_URL}}` (use the actual PostgreSQL service name in the reference)
+   - `PGSSL=require` for Railway's TLS-enabled PostgreSQL service
+   - `SESSION_SECRET` and `OTP_SECRET`: two different, randomly generated secrets, each at least 32 characters
+   - `MAIL_FROM`: a sender address verified by the email provider
+   - `RESEND_API_KEY`: Resend API key; this uses HTTPS rather than SMTP
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI=https://<the-service-public-hostname>/api/auth/google/callback` after Google OAuth is configured
+5. Generate a Railway public HTTPS domain for the application service. Use that exact URL for `APP_ORIGIN` and the Google OAuth redirect URI. The app and API are served together, so the frontend needs no `VITE_API_BASE_URL` override and the installable app can use the Railway hostname without a purchased application domain.
+6. Configure a verified email sender domain in Resend before allowing email verification for customers. Resend's test sender is only suitable for limited testing. Do not claim customer email verification works until a real inbox delivery and one-time-code login have passed.
+7. Enable scheduled PostgreSQL backups and verify a restore before storing customer data. Keep billing and USDT rails disabled until their separate production checks are complete.
+
+Railway's default PostgreSQL service supports TLS; use `PGSSL=require` for encryption. For certificate and hostname validation, set `PGSSL=verify-full` and supply the database service CA in `PGSSL_CA`. Never set `PGSSL=disable` in production.
+
+Google OAuth credentials, Resend sender verification, Railway project access and secret values must be supplied/configured by the account owner. Never paste secrets into chat or commit them to GitHub.
