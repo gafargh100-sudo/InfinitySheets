@@ -280,6 +280,12 @@ export default function App() {
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertOrderedList")}>1. List</button>
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyLeft")}>Left</button>
             <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyCenter")}>Center</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyRight")}>Right</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("justifyFull")}>Justify</button>
+            <span className="toolbar-divider" />
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("undo")}>Undo</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("redo")}>Redo</button>
+            <button onMouseDown={(event) => event.preventDefault()} onClick={() => formatDocument("insertHTML", "<table><tbody><tr><th>Heading 1</th><th>Heading 2</th><th>Heading 3</th></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr></tbody></table><p></p>")}>Insert table</button>
           </div>
           <div ref={officeEditorRef} className="document-editor rich-document-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="Document content" aria-multiline="true" data-placeholder="Start writing your document..." onInput={saveOfficeContent} />
           <div className="document-export"><span>Saved on this device</span><div><button onClick={() => exportOffice("txt")}>.txt</button><button onClick={() => exportOffice("html")}>.html</button><button onClick={() => exportOffice("doc")}>Word .doc</button><button className="primary-button" onClick={printOffice}>Print / PDF</button></div></div>
