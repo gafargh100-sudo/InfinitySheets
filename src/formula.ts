@@ -38,6 +38,9 @@ function expandRange(start: string, end: string): string[] {
 
 type Token = { type: "number" | "cell" | "name" | "operator"; value: string };
 
+const ULTRA_PLUS_FUNCTIONS = new Set(["COUNT", "STDEV", "STDEVP", "VAR", "VARP", "LARGE", "SMALL", "SUMSQ", "GEOMEAN", "HARMEAN"]);
+export type FormulaOptions = { ultraPlus?: boolean };
+
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
   const pattern = /\s*(?:(\d+(?:\.\d*)?|\.\d+)|([A-Za-z]+[1-9][0-9]*)|([A-Za-z]+)|([()+\-*/, :]))/gy;
@@ -67,7 +70,8 @@ class FormulaParser {
   private index = 0;
   constructor(
     private readonly tokens: Token[],
-    private readonly readCell: (address: string) => number
+    private readonly readCell: (address: string) => number,
+    private readonly options: FormulaOptions = {}
   ) {}
 
   parse(): number {
@@ -187,7 +191,7 @@ export function evaluateCell(
   try {
     const tokens = tokenize(raw.slice(1));
     const parser = new FormulaParser(tokens, (reference) => {
-      const result = evaluateCell(reference, cells, nextStack);
+      const result = evaluateCell(reference, cells, nextStack, options);
       if (result.startsWith("#")) throw new Error(result);
       if (result.trim() === "") return 0;
       const number = Number(result);
