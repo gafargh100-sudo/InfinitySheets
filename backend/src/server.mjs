@@ -30,6 +30,11 @@ const sessionDays = 30;
 const prices = { ultra: 5, ultra_plus: 10 };
 const currency = "USD";
 const interval = process.env.BILLING_INTERVAL;
+const manualReviewers = new Set((process.env.USDT_REVIEWER_EMAILS || "").split(",").map((v) => normaliseEmail(v)).filter(Boolean));
+function usdtNetworks() {
+  try { const parsed = JSON.parse(process.env.USDT_NETWORKS_JSON || "[]"); if (!Array.isArray(parsed)) return []; return parsed.filter((n) => n && n.enabled === true && typeof n.id === "string" && /^[a-z0-9-]{2,32}$/.test(n.id) && typeof n.label === "string" && typeof n.address === "string" && n.address.length >= 20 && typeof n.asset_id === "string" && n.asset_id.length >= 10 && Number.isInteger(n.confirmations) && n.confirmations >= 1 && n.confirmations <= 1000 && typeof n.explorer_tx_url === "string" && n.explorer_tx_url.includes("{tx}")); } catch { return []; }
+}
+function isReviewer(email) { return manualReviewers.has(normaliseEmail(email)); }
 
 app.disable("x-powered-by");
 app.set("trust proxy", production ? 1 : false);
@@ -60,7 +65,7 @@ async function auth(req, res, next) {
   try {
     const token = parseCookies(req.headers.cookie).infinity_session;
     if (!token) return res.status(401).json({ error: "Authentication required." });
-    const result = await pool.query("SELECT s.account_id,s.csrf_hash,a.email FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND s.revoked_at IS NULL AND a.disabled_at IS NULL", [sha256(token)]);
+    const result = await pool.query("SELECT s.account_id AS id,s.account_id,s.csrf_hash,a.email FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND s.revoked_at IS NULL AND a.disabled_at IS NULL", [keyedHash(token, process.env.SESSION_SECRET)]);
     if (!result.rowCount) return res.status(401).json({ error: "Session expired. Sign in again." });
     req.account = result.rows[0];
     req.sessionCsrfHash = result.rows[0].csrf_hash;
@@ -161,7 +166,7 @@ app.get("/api/auth/google/callback", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 app.get("/api/auth/session", auth, async (req, res, next) => {
-  try { res.json({ authenticated: true, account: safeProfile(req.account, await entitlements(req.account.id)) }); } catch (error) { next(error); }
+  try { res.json({ authenticated: true, account: safeProfile(req.account, await entitlements(req.account.account_id)) }); } catch (error) { next(error); }
 });
 app.get("/api/auth/csrf", auth, async (req, res, next) => {
   try {
@@ -240,6 +245,84 @@ app.post("/api/billing/flutterwave/webhook", async (req, res, next) => {
     res.sendStatus(200);
   } catch (error) { next(error); }
 });
+
+app.get("/api/billing/usdt/networks", auth, async (_req, res) => {
+  const networks = usdtNetworks().map(({ id, label, address, asset_id, confirmations }) => ({ id, label, address, asset_id, confirmations }));
+  res.json({ networks, enabled: networks.length > 0, notice: process.env.TRUST_WALLET_MANUAL_REVIEW_NOTICE || "USDT payments are verified manually. Verification may take several minutes. Your subscription activates only after we confirm the transaction." });
+});
+app.post("/api/billing/usdt/invoices", auth, csrf, async (req, res, next) => {
+  try {
+    const plan = req.body?.plan;
+    const network = usdtNetworks().find((n) => n.id === req.body?.network);
+    if (!["ultra","ultra_plus"].includes(plan)) return res.status(400).json({ error: "Choose a valid paid edition." });
+    if (!network) return res.status(503).json({ error: "That USDT network is not enabled for customer payments." });
+    if (interval !== "monthly") return res.status(503).json({ error: "USDT invoices are not configured for monthly billing." });
+    const amount = prices[plan];
+    const reference = "usdt_" + randomToken(18);
+    const inserted = await pool.query("INSERT INTO invoices(account_id,plan,billing_interval,amount_minor,currency,provider,provider_reference,status) VALUES($1,$2,'monthly',$3,'USD','trust_wallet_usdt',$4,'pending') RETURNING id,created_at", [req.account.account_id, plan, amount * 100, reference]);
+    const invoice = inserted.rows[0];
+    await pool.query("INSERT INTO manual_usdt_payments(invoice_id,network_id,network_label,asset_id,receiving_address,amount,tx_hash,status) VALUES($1,$2,$3,$4,$5,$6,NULL,'awaiting_payment')", [invoice.id, network.id, network.label, network.asset_id, network.address, amount.toFixed(2)]);
+    await pool.query("INSERT INTO audit_events(account_id,event_type,metadata) VALUES($1,'billing.usdt_invoice_created',$2)", [req.account.account_id, JSON.stringify({ invoice_id: invoice.id, network: network.id, amount })]);
+    res.status(201).json({ invoice_id: invoice.id, reference, plan, amount: amount.toFixed(2), currency: "USD", billing_interval: "monthly", network: network.label, network_id: network.id, asset_id: network.asset_id, receiving_address: network.address, notice: process.env.TRUST_WALLET_MANUAL_REVIEW_NOTICE || "USDT payments are verified manually. Verification may take several minutes. Your subscription activates only after we confirm the transaction." });
+  } catch (error) { next(error); }
+});
+app.post("/api/billing/usdt/invoices/:invoiceId/submit", auth, csrf, async (req, res, next) => {
+  try {
+    const txHash = typeof req.body?.transaction_hash === "string" ? req.body.transaction_hash.trim() : "";
+    if (!/^[a-zA-Z0-9_-]{32,160}$/.test(txHash)) return res.status(400).json({ error: "Enter a valid transaction hash for the selected network." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const found = await client.query("SELECT i.id,i.account_id,i.status,p.network_id FROM invoices i JOIN manual_usdt_payments p ON p.invoice_id=i.id WHERE i.id=$1 FOR UPDATE OF i,p", [req.params.invoiceId]);
+      if (!found.rowCount || found.rows[0].account_id !== req.account.account_id) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Invoice not found." }); }
+      if (found.rows[0].status !== "pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This invoice is no longer accepting payment submissions." }); }
+      await client.query("UPDATE manual_usdt_payments SET tx_hash=$1,status='submitted',submitted_at=now() WHERE invoice_id=$2", [txHash, req.params.invoiceId]);
+      await client.query("INSERT INTO audit_events(account_id,event_type,metadata) VALUES($1,'billing.usdt_tx_submitted',$2)", [req.account.account_id, JSON.stringify({ invoice_id: req.params.invoiceId, network: found.rows[0].network_id, tx_hash: txHash })]);
+      await client.query("COMMIT");
+    } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+    res.json({ submitted: true, status: "under_review", message: "Transaction submitted. Verification may take several minutes. Your subscription remains inactive until verification is complete." });
+  } catch (error) { next(error); }
+});
+app.get("/api/admin/usdt/reviews", auth, async (req, res, next) => {
+  try {
+    if (!isReviewer(req.account.email)) return res.status(403).json({ error: "Authorised payment reviewer access required." });
+    const result = await pool.query("SELECT p.invoice_id,i.account_id,a.email,i.plan,i.amount_minor,i.currency,p.network_id,p.network_label,p.asset_id,p.receiving_address,p.amount,p.tx_hash,p.submitted_at,p.status FROM manual_usdt_payments p JOIN invoices i ON i.id=p.invoice_id JOIN accounts a ON a.id=i.account_id WHERE p.status='submitted' ORDER BY p.submitted_at ASC LIMIT 200");
+    res.json({ reviews: result.rows });
+  } catch (error) { next(error); }
+});
+app.post("/api/admin/usdt/reviews/:invoiceId/decision", auth, csrf, async (req, res, next) => {
+  const decision = req.body?.decision;
+  const notes = typeof req.body?.notes === "string" ? req.body.notes.trim().slice(0,1000) : "";
+  if (!["approve","reject"].includes(decision) || notes.length < 8) return res.status(400).json({ error: "A decision and at least eight characters of review notes are required." });
+  if (decision === "approve" && (req.body?.verified !== true || !Number.isInteger(req.body?.confirmations) || req.body.confirmations < 1 || typeof req.body?.verified_asset_id !== "string" || typeof req.body?.verified_destination !== "string" || typeof req.body?.verified_amount !== "string")) return res.status(400).json({ error: "Approval requires explicit verification of asset, destination, exact amount and confirmations." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const reviewer = await client.query("SELECT id,email FROM accounts WHERE id=$1 AND disabled_at IS NULL", [req.account.account_id]);
+    if (!reviewer.rowCount || !isReviewer(reviewer.rows[0].email)) { await client.query("ROLLBACK"); return res.status(403).json({ error: "Authorised payment reviewer access required." }); }
+    const found = await client.query("SELECT p.*,i.account_id,i.plan,i.billing_interval,i.amount_minor,i.currency,i.status AS invoice_status FROM manual_usdt_payments p JOIN invoices i ON i.id=p.invoice_id WHERE p.invoice_id=$1 FOR UPDATE OF p,i", [req.params.invoiceId]);
+    if (!found.rowCount || found.rows[0].status !== "submitted" || found.rows[0].invoice_status !== "pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This payment is not awaiting review." }); }
+    const payment = found.rows[0];
+    if (decision === "approve") {
+      if (req.body.verified_asset_id !== payment.asset_id || req.body.verified_destination.toLowerCase() !== payment.receiving_address.toLowerCase() || req.body.verified_amount !== payment.amount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Verified asset, destination and amount must exactly match the invoice." }); }
+      const duplicate = await client.query("SELECT invoice_id FROM manual_usdt_payments WHERE network_id=$1 AND lower(tx_hash)=lower($2) AND invoice_id<>$3", [payment.network_id,payment.tx_hash,payment.invoice_id]);
+      if (duplicate.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This transaction hash has already been used." }); }
+      await client.query("UPDATE manual_usdt_payments SET status='approved',reviewed_at=now(),reviewer_account_id=$1,review_notes=$2,verified_confirmations=$3 WHERE invoice_id=$4", [req.account.account_id,notes,req.body.confirmations,payment.invoice_id]);
+      await client.query("UPDATE invoices SET status='paid',verified_at=now() WHERE id=$1", [payment.invoice_id]);
+      await client.query("UPDATE subscriptions SET status='cancelled' WHERE account_id=$1 AND status='active'", [payment.account_id]);
+      await client.query("INSERT INTO subscriptions(account_id,plan,status,billing_interval,currency,amount_minor,current_period_end) VALUES($1,$2,'active','monthly',$3,$4,now()+interval '1 month')", [payment.account_id,payment.plan,payment.currency,payment.amount_minor]);
+      await client.query("INSERT INTO payment_events(provider,event_id,invoice_id,payload_hash) VALUES('trust_wallet_usdt',$1,$2,$3)", [payment.network_id + ":" + payment.tx_hash.toLowerCase(),payment.invoice_id,sha256(JSON.stringify({network:payment.network_id,tx_hash:payment.tx_hash,reviewer:req.account.account_id}))]);
+      await client.query("INSERT INTO audit_events(account_id,event_type,metadata) VALUES($1,'billing.usdt_payment_approved',$2)", [payment.account_id,JSON.stringify({invoice_id:payment.invoice_id,network:payment.network_id,tx_hash:payment.tx_hash,reviewer:req.account.account_id,confirmations:req.body.confirmations,notes})]);
+    } else {
+      await client.query("UPDATE manual_usdt_payments SET status='rejected',reviewed_at=now(),reviewer_account_id=$1,review_notes=$2 WHERE invoice_id=$3", [req.account.account_id,notes,payment.invoice_id]);
+      await client.query("UPDATE invoices SET status='failed' WHERE id=$1", [payment.invoice_id]);
+      await client.query("INSERT INTO audit_events(account_id,event_type,metadata) VALUES($1,'billing.usdt_payment_rejected',$2)", [payment.account_id,JSON.stringify({invoice_id:payment.invoice_id,network:payment.network_id,tx_hash:payment.tx_hash,reviewer:req.account.account_id,notes})]);
+    }
+    await client.query("COMMIT");
+    res.json({ decided: true, decision, subscription_activated: decision === "approve" });
+  } catch (error) { await client.query("ROLLBACK"); next(error); } finally { client.release(); }
+});
+
 app.post("/api/marketing/newsletter/subscribe", auth, csrf, async (req, res, next) => {
   try {
     if (req.body?.consent !== true || typeof req.body?.source !== "string" || typeof req.body?.policy_version !== "string") return res.status(400).json({ error: "Explicit newsletter consent is required." });
