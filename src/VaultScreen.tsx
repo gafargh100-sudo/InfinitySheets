@@ -24,7 +24,7 @@ export default function VaultScreen({ accountEmail, onSignIn }: { accountEmail: 
 
   useEffect(() => {
     if (!dataKey) return;
-    return () => dataKey.fill(0);
+    return () => { dataKey.fill(0); };
   }, [dataKey]);
 
   useEffect(() => {
