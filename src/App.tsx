@@ -95,7 +95,7 @@ export default function App() {
   };
   const beginEdit = (address = selected) => { setSelected(address); setFormulaEditing(false); setDraft(cells[address] ?? ""); setEditing(true); };
   const commitEdit = () => { updateCell(selected, draft); setEditing(false); };
-  const moveSelection = (rowDelta: number, colDelta: number) => {
+  const moveSelection = (rowDelta: number, colDelta: number, from = selected) => {
     const match = /^([A-Z]+)(\d+)$/.exec(selected);
     if (!match) return;
     let col = 0;
