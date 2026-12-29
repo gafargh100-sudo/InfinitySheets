@@ -24,3 +24,6 @@ The workspace API accepts only versioned encrypted envelopes; it has no plaintex
 
 ## Advertising
 The session-start ad slot is disabled unless written provider approval is recorded in deployment configuration. The endpoint does not accept workspace data and only returns a placement descriptor. A provider SDK should be integrated only after publisher approval, consent review and testing; no third-party ad script is injected into decrypted editor contexts.
+
+## Container deployment
+Build from the repository root with `docker build -f backend/Dockerfile -t infinity-sheets-api backend`. Supply the required environment variables through the hosting platform's secret manager; never bake them into the image. Apply the database migration once using a controlled release job: `docker run --rm --env-file backend/.env infinity-sheets-api node src/migrate.mjs`. Then deploy the API container behind an HTTPS reverse proxy and set APP_ORIGIN to the exact frontend origin. Configure health checks against `/api/health`, database backups, monitoring, and rollback before accepting users.
