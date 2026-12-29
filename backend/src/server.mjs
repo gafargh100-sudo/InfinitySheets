@@ -27,7 +27,7 @@ if (production) {
 }
 const cookieSecure = production;
 const sessionDays = 30;
-const prices = { ultra: 500, ultra_plus: 1000 };
+const prices = { ultra: 5, ultra_plus: 10 };
 const currency = "USD";
 const interval = process.env.BILLING_INTERVAL;
 
@@ -54,7 +54,7 @@ async function createSession(accountId, res) {
   const token = randomToken();
   const csrf = keyedHash("csrf:" + token, process.env.SESSION_SECRET);
   await pool.query("INSERT INTO sessions(token_hash,account_id,csrf_hash,expires_at) VALUES($1,$2,$3,now()+interval '30 days')", [keyedHash(token, process.env.SESSION_SECRET), accountId, sha256(csrf)]);
-  sessionCookie(res, token);
+  sessionCookie(res, token, csrf);
 }
 async function auth(req, res, next) {
   try {
@@ -64,7 +64,7 @@ async function auth(req, res, next) {
     if (!result.rowCount) return res.status(401).json({ error: "Session expired. Sign in again." });
     req.account = result.rows[0];
     req.sessionCsrfHash = result.rows[0].csrf_hash;
-    req.sessionHash = sha256(token);
+    req.sessionHash = keyedHash(token, process.env.SESSION_SECRET);
     next();
   } catch (error) { next(error); }
 }
