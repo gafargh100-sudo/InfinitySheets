@@ -1,4 +1,4 @@
-import { encryptWorkspaceObject, type EncryptedObject, type VaultBackup } from "./cryptoVault";
+import { decryptWorkspaceObject, encryptWorkspaceObject, type EncryptedObject, type VaultBackup } from "./cryptoVault";
 
 const LEGACY_KEYS = [
   "infinity-sheets-workbook-v1",
@@ -37,6 +37,8 @@ export async function encryptLegacyWorkspace(
     if (!LEGACY_KEYS.includes(key as typeof LEGACY_KEYS[number])) throw new Error("Unexpected legacy storage key.");
     const objectId = "legacy-" + Array.from(new TextEncoder().encode(key)).map((v) => v.toString(16).padStart(2, "0")).join("");
     const encrypted = await encryptWorkspaceObject(dataKey, objectId, { storageKey: key, rawValue });
+    const verified = await decryptWorkspaceObject<{ storageKey: string; rawValue: string }>(dataKey, objectId, encrypted);
+    if (verified.storageKey !== key || verified.rawValue !== rawValue) throw new Error("Encrypted migration verification failed. Original local data has been preserved.");
     records.push({
       objectId,
       envelope: {

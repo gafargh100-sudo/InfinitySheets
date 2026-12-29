@@ -13,9 +13,9 @@ const opsLimit = sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE;
 const memLimit = sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE;
 
 async function ready() { await sodium.ready; }
-async function derive(secret: string, salt: Uint8Array) {
+async function derive(secret: string, salt: Uint8Array, ops = opsLimit, memory = memLimit) {
   if (secret.length < 12) throw new Error("Use an encryption passphrase of at least 12 characters.");
-  return sodium.crypto_pwhash(32, secret, salt, opsLimit, memLimit, sodium.crypto_pwhash_ALG_ARGON2ID13);
+  return sodium.crypto_pwhash(32, secret, salt, ops, memory, sodium.crypto_pwhash_ALG_ARGON2ID13);
 }
 function seal(key: Uint8Array, plaintext: Uint8Array, aad: Uint8Array) {
   const nonce = sodium.randombytes_buf(sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
@@ -43,7 +43,7 @@ export async function createVault(passphrase: string): Promise<CreatedVault> {
 
 export async function unlockVault(passphrase: string, envelope: KeyEnvelope): Promise<Uint8Array> {
   await ready();
-  if (envelope.version !== 1 || envelope.kdf !== "argon2id") throw new Error("Unsupported vault key format.");
+  if (envelope.version !== 1 || envelope.kdf !== "argon2id" || envelope.opsLimit !== opsLimit || envelope.memLimit !== memLimit) throw new Error("Unsupported vault key format.");
   const salt = unb64(envelope.salt);
   const key = await derive(passphrase, salt);
   try { return open(key, envelope.nonce, envelope.wrappedKey, encoder.encode("INFINITY-SHEETS-VAULT-KEY-v1")); }

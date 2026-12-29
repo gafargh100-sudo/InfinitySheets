@@ -19,14 +19,14 @@ const appOrigin = process.env.APP_ORIGIN || "http://localhost:5173";
 const cookieSecure = production;
 const sessionDays = 30;
 const prices = { ultra: 500, ultra_plus: 1000 };
-const currency = (process.env.BILLING_CURRENCY || "USD").toUpperCase();
+const currency = "USD";
 const interval = process.env.BILLING_INTERVAL;
 const allowedPlans = ["free", "ultra", "ultra_plus"];
 
 app.disable("x-powered-by");
 app.set("trust proxy", production ? 1 : false);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, referrerPolicy: { policy: "strict-origin-when-cross-origin" } }));
-app.use(express.json({ limit: "256kb", type: "application/json" }));
+app.use(express.json({ limit: "20mb", type: "application/json" }));
 app.use((req, res, next) => {
   const origin = req.get("origin");
   if (origin && origin !== appOrigin) return res.status(403).json({ error: "Origin not allowed." });
