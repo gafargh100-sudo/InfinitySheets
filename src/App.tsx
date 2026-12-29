@@ -68,7 +68,7 @@ const sanitizeImportedHtml = (html: string) => {
   parsed.querySelectorAll("script,iframe,object,embed,form,link,meta").forEach((element) => element.remove());
   parsed.body.querySelectorAll("*").forEach((element) => {
     Array.from(element.attributes).forEach((attribute) => {
-      if (/^on/i.test(attribute.name) || (["href", "src", "xlink:href"].includes(attribute.name.toLowerCase()) && /^\\s*javascript:/i.test(attribute.value))) element.removeAttribute(attribute.name);
+      if (/^on/i.test(attribute.name) || (["href", "src", "xlink:href"].includes(attribute.name.toLowerCase()) && /^\s*javascript:/i.test(attribute.value))) element.removeAttribute(attribute.name);
     });
   });
   return parsed.body.innerHTML;
