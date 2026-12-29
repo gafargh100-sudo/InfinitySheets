@@ -199,7 +199,7 @@ export default function App() {
   const applyFontSize = (size: string) => {
     const editor = view === "notes" ? noteEditorRef.current : officeEditorRef.current;
     if (!editor) return;
-    editor.focus();
+    restoreEditorSelection(editor);
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
     const range = selection.getRangeAt(0);
