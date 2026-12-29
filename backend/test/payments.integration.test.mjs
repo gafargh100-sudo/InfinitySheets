@@ -121,7 +121,6 @@ test("manual USDT payment flow enforces ownership, verification and atomic activ
       assert.equal(created.body.amount, "5.00");
       assert.equal(created.body.asset_id, network.asset_id);
       assert.equal(created.body.receiving_address, network.address);
-      t.context.invoiceId = created.body.invoice_id;
     });
 
     const first = await invoice(buyer);
